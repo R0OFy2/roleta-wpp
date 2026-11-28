@@ -1,5 +1,7 @@
 // ---------- Utilitários ----------
 
+import { comemorar } from './neve.js';
+
 const $ = (sel, raiz = document) => raiz.querySelector(sel);
 const app = $('#app');
 const esc = (s) =>
@@ -58,6 +60,44 @@ function mascaraTelefone(input) {
   });
 }
 
+const ehCelular = matchMedia('(pointer: coarse)').matches;
+const AVATARES = ['🎅', '🤶', '🧝', '⛄', '🦌', '🎄', '🌟', '🍪', '🔔', '🎁', '🧦', '🕯️'];
+const avatar = (nome) => AVATARES[[...nome].reduce((a, c) => a + c.codePointAt(0), 0) % AVATARES.length];
+
+/**
+ * Janela para editar campos (substitui o prompt(), que fica feio no celular).
+ * campos: [{ nome, rotulo, valor, tel? }]. Retorna os valores ou null se cancelar.
+ */
+function perguntar(titulo, campos) {
+  const d = $('#dialogo');
+  d.innerHTML = `
+    <form method="dialog">
+      <h2>${esc(titulo)}</h2>
+      ${campos
+        .map(
+          (c) => `<div class="campo"><label>${esc(c.rotulo)}</label>
+            <input name="${c.nome}" value="${esc(c.valor)}" ${c.tel ? 'inputmode="tel"' : ''} required /></div>`
+        )
+        .join('')}
+      <div class="linha">
+        <button type="button" class="secundario fixo" value="cancelar">Cancelar</button>
+        <button type="submit" class="fixo" value="ok">Salvar</button>
+      </div>
+    </form>`;
+  const form = d.querySelector('form');
+  campos.filter((c) => c.tel).forEach((c) => mascaraTelefone(form[c.nome]));
+  return new Promise((resolve) => {
+    form.querySelector('[value=cancelar]').onclick = () => d.close();
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      resolve(Object.fromEntries(campos.map((c) => [c.nome, form[c.nome].value])));
+      d.close();
+    };
+    d.onclose = () => resolve(null);
+    d.showModal();
+  });
+}
+
 const NOMES_STATUS = {
   pendente: 'Na fila',
   enviando: 'Enviando…',
@@ -92,8 +132,9 @@ $('#sair').onclick = async () => {
 function telaLogin() {
   app.innerHTML = `
     <form class="cartao login" id="form-login">
-      <div style="font-size:3rem">🎁</div>
-      <h1>Entrar</h1>
+      <div class="gorro">🎅</div>
+      <h1>Ho ho ho!</h1>
+      <p class="dica">Painel do organizador do amigo oculto</p>
       <div class="campo"><input type="password" name="senha" placeholder="Senha do organizador" autofocus required /></div>
       <button type="submit" style="width:100%">Entrar</button>
     </form>`;
@@ -128,6 +169,7 @@ function htmlWhatsApp(w) {
             <li>Toque em <b>⋮ Mais opções</b> (ou <b>Configurações</b> no iPhone) → <b>Dispositivos conectados</b></li>
             <li>Toque em <b>Conectar um dispositivo</b> e aponte para este código</li>
           </ol>
+          ${ehCelular ? '<div class="alerta-qr">📱 Está no celular? Abra este painel no computador para ler o QR Code com o celular. Depois de conectado, pode usar tudo por aqui.</div>' : ''}
         </div>
       </div>`;
   }
@@ -154,7 +196,7 @@ async function telaInicio() {
     <section class="cartao">
       <h2>Novo amigo oculto</h2>
       <form id="form-grupo" class="linha">
-        <input name="nome" placeholder="Ex.: Natal da Família 2026" required />
+        <input name="nome" placeholder="Ex.: Natal da Família 2026" required autocomplete="off" />
         <button class="fixo" type="submit">Criar</button>
       </form>
     </section>
@@ -188,7 +230,7 @@ async function telaInicio() {
     ? grupos
         .map(
           (g) => `
-        <li><a class="nome" href="#/grupo/${g.id}">${esc(g.nome)}
+        <li><span class="avatar">🎄</span><a class="nome" href="#/grupo/${g.id}">${esc(g.nome)}
           <span class="sub">${g.participantes} participante(s)${g.sorteado_em ? ` · ${g.enviados}/${g.participantes} mensagens enviadas` : ' · ainda não sorteado'}</span></a>
           <span class="selo ${g.sorteado_em ? 'entregue' : 'pendente'}">${g.sorteado_em ? 'Sorteado' : 'Montando'}</span>
         </li>`
@@ -230,7 +272,7 @@ async function telaGrupo(id) {
   function desenhar() {
     const sorteado = !!g.sorteadoEm;
     app.innerHTML = `
-      <a href="#/" class="dica" style="text-decoration:none">← Voltar</a>
+      <a href="#/" class="voltar">← Voltar</a>
       <h1>${esc(g.nome)}</h1>
       ${wa.estado === 'conectado' ? '' : `<section class="cartao" id="wa"></section>`}
       ${sorteado ? htmlEnvio() : htmlMontagem()}
@@ -288,10 +330,13 @@ async function telaGrupo(id) {
               .map(
                 (p) => `
             <li>
+              <span class="avatar">${avatar(p.nome)}</span>
               <span class="nome">${esc(p.nome)}<span class="sub">${esc(formatarTelefone(p.telefone))}</span></span>
-              ${tels[p.telefone] > 1 ? `<span class="selo compartilhado" title="Mais de uma pessoa usa este número">📱 compartilhado</span>` : ''}
-              <button class="link" data-editar="${p.id}">Editar</button>
-              <button class="link" data-remover="${p.id}">Remover</button>
+              <span class="acoes">
+                ${tels[p.telefone] > 1 ? `<span class="selo compartilhado" title="Mais de uma pessoa usa este número">📱 mesmo nº</span>` : ''}
+                <button class="link" data-editar="${p.id}">Editar</button>
+                <button class="link" data-remover="${p.id}" aria-label="Remover ${esc(p.nome)}">✕</button>
+              </span>
             </li>`
               )
               .join('') || '<li class="vazio">Adicione pelo menos 3 pessoas.</li>'
@@ -352,13 +397,13 @@ async function telaGrupo(id) {
       b.onclick = () => executar(() => api(`/grupos/${id}/participantes/${b.dataset.remover}`, { metodo: 'DELETE' }));
     });
     app.querySelectorAll('[data-editar]').forEach((b) => {
-      b.onclick = () => {
+      b.onclick = async () => {
         const p = g.participantes.find((x) => x.id === b.dataset.editar);
-        const nome = prompt('Nome:', p.nome);
-        if (nome === null) return;
-        const telefone = prompt('WhatsApp (DDD + número):', formatarTelefone(p.telefone));
-        if (telefone === null) return;
-        executar(() => api(`/grupos/${id}/participantes/${p.id}`, { metodo: 'PUT', dados: { nome, telefone } }), 'Salvo.');
+        const r = await perguntar(`Editar ${p.nome}`, [
+          { nome: 'nome', rotulo: 'Nome', valor: p.nome },
+          { nome: 'telefone', rotulo: 'WhatsApp (DDD + número)', valor: formatarTelefone(p.telefone), tel: true },
+        ]);
+        if (r) executar(() => api(`/grupos/${id}/participantes/${p.id}`, { metodo: 'PUT', dados: r }), 'Salvo.');
       };
     });
     const fr = $('#form-rest');
@@ -380,7 +425,8 @@ async function telaGrupo(id) {
     $('#sortear').onclick = async () => {
       if (!confirm(`Sortear agora e enviar ${g.participantes.length} mensagens no WhatsApp?`)) return;
       app.querySelector('#sortear').disabled = true;
-      await executar(() => api(`/grupos/${id}/sortear`, { metodo: 'POST' }), '🎉 Sorteio feito! Enviando as mensagens…');
+      const r = await executar(() => api(`/grupos/${id}/sortear`, { metodo: 'POST' }), '🎉 Sorteio feito! Enviando as mensagens…');
+      if (r) comemorar();
     };
   }
 
@@ -394,7 +440,7 @@ async function telaGrupo(id) {
     const tels = contagemTelefones();
     return `
       <section class="cartao" id="envio">
-        ${g.enviando ? '<div class="roleta">🎁</div>' : ''}
+        ${g.enviando ? '<div class="presente-girando">🎁</div>' : ok === ps.length ? '<div class="festa">🎄🎉</div>' : ''}
         <h2>${g.enviando ? 'Enviando mensagens…' : ok === ps.length ? '🎉 Todas as mensagens foram enviadas!' : 'Envio das mensagens'}</h2>
         <div class="barra"><div style="width:${(ok / ps.length) * 100}%"></div></div>
         <div class="dica">${ok} de ${ps.length} enviadas${falhas ? ` · <b style="color:var(--vermelho)">${falhas} com falha</b>` : ''}. Os pares ficam em segredo: só cada pessoa sabe quem tirou.</div>
@@ -408,16 +454,19 @@ async function telaGrupo(id) {
             .map(
               (p) => `
             <li>
+              <span class="avatar">${avatar(p.nome)}</span>
               <span class="nome">${esc(p.nome)}
                 <span class="sub">${esc(formatarTelefone(p.telefone))}${tels[p.telefone] > 1 ? ' · 📱 compartilhado' : ''}${p.erro ? ` · <b style="color:var(--vermelho)">${esc(p.erro)}</b>` : ''}</span>
               </span>
-              <span class="selo ${p.status}">${NOMES_STATUS[p.status] ?? p.status}</span>
-              ${
-                g.enviando
-                  ? ''
-                  : `<button class="link" data-tel="${p.id}" title="Corrigir número e reenviar">Corrigir nº</button>
-                     <button class="link" data-reenviar="${p.id}">Reenviar</button>`
-              }
+              <span class="acoes">
+                <span class="selo ${p.status}">${NOMES_STATUS[p.status] ?? p.status}</span>
+                ${
+                  g.enviando
+                    ? ''
+                    : `<button class="link" data-tel="${p.id}" title="Corrigir número e reenviar">Corrigir nº</button>
+                       <button class="link" data-reenviar="${p.id}">Reenviar</button>`
+                }
+              </span>
             </li>`
             )
             .join('')}
@@ -439,8 +488,11 @@ async function telaGrupo(id) {
     app.querySelectorAll('[data-tel]').forEach((b) => {
       b.onclick = async () => {
         const p = g.participantes.find((x) => x.id === b.dataset.tel);
-        const telefone = prompt(`Novo WhatsApp de ${p.nome}:`, formatarTelefone(p.telefone));
-        if (telefone === null) return;
+        const r = await perguntar(`WhatsApp de ${p.nome}`, [
+          { nome: 'telefone', rotulo: 'Número correto (DDD + número)', valor: formatarTelefone(p.telefone), tel: true },
+        ]);
+        if (!r) return;
+        const telefone = r.telefone;
         const salvo = await acao(() => api(`/grupos/${id}/participantes/${p.id}`, { metodo: 'PUT', dados: { telefone } }));
         if (salvo) executar(() => api(`/grupos/${id}/reenviar`, { metodo: 'POST', dados: { participanteId: p.id } }), 'Número corrigido. Reenviando…');
       };

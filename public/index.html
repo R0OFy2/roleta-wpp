@@ -2,17 +2,22 @@
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Roleta do Amigo Oculto</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#d42426" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Amigo Oculto 🎄</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>" />
     <link rel="stylesheet" href="/estilo.css" />
   </head>
   <body>
+    <canvas id="neve" aria-hidden="true"></canvas>
     <header class="topo">
-      <a href="#/" class="marca">🎁 Roleta do Amigo Oculto</a>
+      <a href="#/" class="marca">🎄 Amigo Oculto</a>
       <button id="sair" class="link" hidden>Sair</button>
+      <div class="luzes" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     </header>
     <main id="app"></main>
+    <dialog id="dialogo"></dialog>
     <div id="aviso" class="aviso" hidden></div>
     <script type="module" src="/app.js"></script>
   </body>

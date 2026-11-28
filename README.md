@@ -12,39 +12,50 @@ O organizador **não vê o resultado** e pode participar do sorteio.
 
 ---
 
-## Testar no seu computador (2 minutos)
+## Rodar no seu computador (recomendado)
 
-Precisa do [Node.js 22](https://nodejs.org) ou mais novo.
+**1. Instale o Node.js:** baixe a versão **LTS** em <https://nodejs.org> (avançar, avançar, concluir).
 
-```bash
-git clone https://github.com/R0OFy2/roleta-wpp.git
-```
+**2. Baixe o projeto:** no GitHub, clique em **Code → Download ZIP** e extraia a pasta. Se tiver git:
 
 ```bash
-cd roleta-wpp && npm install
+git clone -b claude/jolly-allen-0a63jh https://github.com/R0OFy2/roleta-wpp.git
 ```
 
-**Modo de teste** (não conecta no WhatsApp; as mensagens aparecem no terminal). A senha é `teste`:
+**3. Abra o terminal na pasta do projeto.** No Windows, abra a pasta, clique na barra de endereço, digite `cmd` e aperte Enter. Depois instale as dependências:
+
+```bash
+npm install
+```
+
+**4. Teste sem WhatsApp (opcional).** As mensagens aparecem no terminal e a senha é `teste`:
 
 ```bash
 npm run dev
 ```
 
-**Modo real** (mostra o QR Code para conectar seu WhatsApp):
+**5. Configure a senha.** Copie o arquivo `.env.example` com o nome `.env` (no Windows: `copy .env.example .env`). Abra o `.env` no Bloco de Notas e troque `troque-esta-senha` pela sua senha.
 
-```bash
-cp .env.example .env
-```
-
-Edite o `.env`, troque a `ADMIN_SENHA` e depois rode:
+**6. Rode de verdade:**
 
 ```bash
 npm start
 ```
 
-Abra http://localhost:3000.
+O terminal mostra os endereços:
 
-> Para usar só uma vez com a família, rodar no seu próprio computador já resolve: ligue, sorteie, espere as mensagens saírem e desligue.
+```
+🎄 Roleta do Amigo Oculto rodando!
+
+   Neste computador:  http://localhost:3000
+   No celular (mesmo Wi-Fi):  http://192.168.0.15:3000
+```
+
+### Usar pelo celular 📱
+- Conecte o celular no **mesmo Wi-Fi** do computador e abra o endereço "No celular" no navegador.
+- Na primeira vez, o Windows pergunta se libera o Node.js na rede: marque **Redes privadas** e clique em **Permitir**.
+- O **QR Code** precisa ser lido com o celular, então abra o painel no **computador** só para conectar o WhatsApp. Depois disso, dá para fazer tudo pelo celular.
+- **Deixe o computador ligado e a janela do terminal aberta** até aparecer "Todas as mensagens foram enviadas". Ajuste o Windows para não suspender nesse tempo.
 
 ---
 
@@ -126,7 +137,7 @@ npm test
 | `src/servico.js` | Regras: grupos, participantes, fila de envio |
 | `src/app.js` | API HTTP (Hono) com login por senha |
 | `src/db.js` | Banco SQLite (nativo do Node, sem instalar nada) |
-| `public/` | Painel do organizador (HTML/CSS/JS puro) |
+| `public/` | Painel do organizador com tema de Natal, feito para celular (HTML/CSS/JS puro) |
 | `deploy/` | Script de instalação, serviço systemd e Caddy (HTTPS) |
 
 Veja o [PLANEJAMENTO.md](PLANEJAMENTO.md) para as decisões de arquitetura.

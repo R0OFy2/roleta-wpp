@@ -1,4 +1,5 @@
 import { serve } from '@hono/node-server';
+import { networkInterfaces } from 'node:os';
 import { abrirBanco } from './db.js';
 import { WhatsApp, WhatsAppFake } from './whatsapp.js';
 import { Servico } from './servico.js';
@@ -23,6 +24,17 @@ const servico = new Servico({
 const app = criarApp({ servico, whatsapp, senha: process.env.ADMIN_SENHA, segredo: process.env.SEGREDO_SESSAO });
 
 await whatsapp.iniciar();
+/** Endereços do PC na rede local, para abrir o painel no celular (mesmo Wi-Fi). */
+function enderecosRede() {
+  return Object.values(networkInterfaces())
+    .flat()
+    .filter((i) => i && i.family === 'IPv4' && !i.internal)
+    .map((i) => `http://${i.address}:${porta}`);
+}
+
 serve({ fetch: app.fetch, port: porta, hostname: process.env.HOST || '0.0.0.0' }, () => {
-  console.log(`🎁 Roleta rodando em http://localhost:${porta}${fake ? ' (WhatsApp FAKE)' : ''}`);
+  console.log(`\n🎄 Roleta do Amigo Oculto rodando!${fake ? ' (modo de teste: WhatsApp de mentira)' : ''}\n`);
+  console.log(`   Neste computador:  http://localhost:${porta}`);
+  for (const e of enderecosRede()) console.log(`   No celular (mesmo Wi-Fi):  ${e}`);
+  console.log('\n   Deixe esta janela aberta até todas as mensagens serem enviadas.\n');
 });
