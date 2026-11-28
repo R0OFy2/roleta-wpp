@@ -67,9 +67,11 @@ export class WhatsApp extends EventEmitter {
       if (connection === 'open') {
         const id = sock.user?.id ?? '';
         this.#mudar('conectado', { qr: null, numero: id.split(':')[0].split('@')[0] || null });
+        registrar(`🟢 WhatsApp conectado (+${this.numero})`);
       }
       if (connection === 'close') {
         const codigo = lastDisconnect?.error?.output?.statusCode;
+        registrar(`🔴 WhatsApp desconectou (código ${codigo ?? '?'}). Reconectando...`);
         if (codigo === DisconnectReason.loggedOut) {
           // Desconectado pelo celular: apaga a sessão e gera um QR novo.
           await rm(this.pastaSessao, { recursive: true, force: true });
@@ -112,7 +114,14 @@ export class WhatsApp extends EventEmitter {
     if (br) candidatos.push(br[2] ? `55${br[1]}${br[3]}` : `55${br[1]}9${br[3]}`);
 
     for (const numero of candidatos) {
-      const [res] = (await this.sock.onWhatsApp(numero)) ?? [];
+      let res;
+      try {
+        [res] = (await comLimite(this.sock.onWhatsApp(numero), 20_000, 'consultar o número')) ?? [];
+      } catch (e) {
+        // A consulta travou ou falhou: tenta mandar direto para o número digitado.
+        registrar(`  ⚠️  não consegui consultar +${numero} (${e.message}); vou tentar enviar direto`);
+        return `${telefone}@s.whatsapp.net`;
+      }
       if (res?.exists) {
         this.cacheJid.set(telefone, res.jid);
         return res.jid;
@@ -124,11 +133,29 @@ export class WhatsApp extends EventEmitter {
   /** Envia texto. Retorna o ID da mensagem. */
   async enviar(telefone, texto) {
     if (this.estado !== 'conectado') throw new Error('WhatsApp não está conectado');
+    registrar(`📤 enviando para +${telefone}...`);
     const jid = await this.#resolverJid(telefone);
     if (!jid) throw new Error('Este número não tem WhatsApp');
-    const msg = await this.sock.sendMessage(jid, { text: texto });
+    const msg = await comLimite(this.sock.sendMessage(jid, { text: texto }), 45_000, 'enviar a mensagem');
+    registrar(`  ✅ enviada para +${telefone}`);
     return msg?.key?.id ?? null;
   }
+}
+
+function registrar(texto) {
+  console.log(`[${new Date().toLocaleTimeString('pt-BR')}] ${texto}`);
+}
+
+/** Rejeita se a promessa não terminar no tempo (o Baileys às vezes trava sem dar erro). */
+function comLimite(promessa, ms, oQue) {
+  let timer;
+  const limite = new Promise((_, rejeitar) => {
+    timer = setTimeout(
+      () => rejeitar(new Error(`Demorou demais para ${oQue}. Confira no WhatsApp se chegou antes de reenviar.`)),
+      ms
+    );
+  });
+  return Promise.race([promessa, limite]).finally(() => clearTimeout(timer));
 }
 
 /**
