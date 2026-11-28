@@ -1,0 +1,7 @@
+# Troque pelo seu endereço. Sem domínio próprio, use o sslip.io com o IP da VM:
+#   IP 129.146.10.20  ->  roleta.129-146-10-20.sslip.io
+# O Caddy gera o certificado HTTPS sozinho.
+SEU_ENDERECO_AQUI {
+	encode gzip
+	reverse_proxy 127.0.0.1:3000
+}

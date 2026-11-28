@@ -1,0 +1,22 @@
+{
+  "name": "roleta-wpp",
+  "version": "1.0.0",
+  "description": "Sorteador de amigo oculto que envia o resultado de cada pessoa automaticamente pelo WhatsApp (conexão por QR Code).",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --no-warnings --env-file-if-exists=.env src/index.js",
+    "dev": "WHATSAPP_FAKE=1 ADMIN_SENHA=teste INTERVALO_MIN_MS=500 INTERVALO_MAX_MS=1000 node --no-warnings --watch src/index.js",
+    "test": "node --no-warnings --test test/*.test.js"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "baileys": "7.0.0-rc14",
+    "hono": "^4.13.23",
+    "pino": "^10.0.0",
+    "qrcode": "^1.5.4"
+  }
+}

@@ -1,0 +1,132 @@
+# 🎁 Roleta do Amigo Oculto (com WhatsApp)
+
+Sorteador de amigo oculto que **envia automaticamente** no WhatsApp de cada pessoa quem ela tirou.
+O organizador **não vê o resultado** e pode participar do sorteio.
+
+- Conecta no seu WhatsApp por **QR Code**, igual ao WhatsApp Web (biblioteca open source [Baileys](https://github.com/WhiskeySockets/Baileys), não é a API oficial).
+- **Nomes não podem repetir. Telefones podem**: crianças podem usar o celular dos pais e cada uma recebe a própria mensagem, com o nome dela.
+- Opção "quem divide o mesmo número não se tira" (vem ligada), para a mãe não descobrir quem o filho tirou e vice-versa.
+- Restrições opcionais (ex.: casais não se tiram).
+- Acompanha o status de cada mensagem: enviada ✓, entregue ✓✓, lida ou falhou. Dá para corrigir o número e reenviar.
+- Custo: **R$ 0**.
+
+---
+
+## Testar no seu computador (2 minutos)
+
+Precisa do [Node.js 22](https://nodejs.org) ou mais novo.
+
+```bash
+git clone https://github.com/R0OFy2/roleta-wpp.git
+```
+
+```bash
+cd roleta-wpp && npm install
+```
+
+**Modo de teste** (não conecta no WhatsApp; as mensagens aparecem no terminal). A senha é `teste`:
+
+```bash
+npm run dev
+```
+
+**Modo real** (mostra o QR Code para conectar seu WhatsApp):
+
+```bash
+cp .env.example .env
+```
+
+Edite o `.env`, troque a `ADMIN_SENHA` e depois rode:
+
+```bash
+npm start
+```
+
+Abra http://localhost:3000.
+
+> Para usar só uma vez com a família, rodar no seu próprio computador já resolve: ligue, sorteie, espere as mensagens saírem e desligue.
+
+---
+
+## Hospedar de graça na internet (Oracle Cloud Always Free)
+
+O envio pelo WhatsApp precisa de um servidor **sempre ligado** (a conexão fica aberta). Serviços grátis que "dormem", como Render, Koyeb e Vercel, derrubam a conexão. A **Oracle Cloud** dá uma máquina virtual grátis para sempre.
+
+1. Crie a conta em <https://www.oracle.com/br/cloud/free/>. Ela pede cartão só para verificação; o plano Always Free não cobra.
+2. **Compute → Instances → Create instance**
+   - Image: **Ubuntu 22.04 ou 24.04**
+   - Shape: **VM.Standard.A1.Flex** (ARM, 1 OCPU e 6 GB já sobram) ou **VM.Standard.E2.1.Micro**. Os dois aparecem com o selo *Always Free*.
+   - Baixe a chave SSH que ela gera.
+3. Libere as portas 80 e 443: na página da instância, clique na **Subnet → Security List → Add Ingress Rules** e crie uma regra com Source `0.0.0.0/0` e Destination port `80,443`.
+4. Conecte na VM (o IP aparece na página da instância):
+   ```bash
+   ssh -i sua-chave.key ubuntu@IP_DA_VM
+   ```
+5. Na VM, rode:
+   ```bash
+   git clone https://github.com/R0OFy2/roleta-wpp.git && cd roleta-wpp && bash deploy/instalar.sh
+   ```
+   O script instala tudo, pede a senha do painel, configura o **HTTPS automático** (endereço grátis `roleta.SEU-IP.sslip.io`, sem precisar comprar domínio) e deixa o sistema iniciando sozinho.
+6. Abra o endereço que aparecer no final, faça login e leia o QR Code.
+
+Comandos úteis na VM:
+
+```bash
+journalctl -u roleta -f
+```
+
+```bash
+sudo systemctl restart roleta
+```
+
+Para atualizar o sistema depois de mudanças no código:
+
+```bash
+cd ~/roleta-wpp && git pull && npm ci --omit=dev && sudo systemctl restart roleta
+```
+
+---
+
+## Como usar
+
+1. **Conecte o WhatsApp**: WhatsApp no celular → ⋮ → *Dispositivos conectados* → *Conectar um dispositivo* → leia o QR Code da tela.
+2. **Crie o amigo oculto** e adicione os participantes (nome + WhatsApp).
+3. (Opcional) Adicione **restrições** e ajuste a **mensagem**, a data e o valor sugerido em ⚙️ Configurações.
+4. Clique em **🎲 Sortear e enviar no WhatsApp**. As mensagens saem uma por uma, com alguns segundos entre elas.
+5. Acompanhe o status. Se alguma falhar, clique em **Corrigir nº** ou **Reenviar**.
+6. Depois do evento, **exclua o grupo** e clique em **Desconectar** no WhatsApp. Isso apaga os nomes, os telefones e a sessão.
+
+Exemplo da mensagem que cada pessoa recebe:
+
+```
+🎁 *Amigo Oculto Natal da Família 2026*
+
+Olá, *Joãozinho*! O sorteio foi feito.
+
+Você tirou: *Vó Lúcia* 🤫
+
+📅 Data: 24/12/2026
+💰 Valor sugerido: R$ 50
+
+Não conte pra ninguém!
+```
+
+---
+
+## Desenvolvimento
+
+```bash
+npm test
+```
+
+| Pasta/arquivo | O que faz |
+|---|---|
+| `src/sorteio.js` | Algoritmo de sorteio (ciclo único, restrições, mesmo número) |
+| `src/whatsapp.js` | Conexão Baileys (QR Code, envio, recibos de entrega) e versão fake |
+| `src/servico.js` | Regras: grupos, participantes, fila de envio |
+| `src/app.js` | API HTTP (Hono) com login por senha |
+| `src/db.js` | Banco SQLite (nativo do Node, sem instalar nada) |
+| `public/` | Painel do organizador (HTML/CSS/JS puro) |
+| `deploy/` | Script de instalação, serviço systemd e Caddy (HTTPS) |
+
+Veja o [PLANEJAMENTO.md](PLANEJAMENTO.md) para as decisões de arquitetura.

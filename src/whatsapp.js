@@ -1,0 +1,158 @@
+import { EventEmitter } from 'node:events';
+import { rm } from 'node:fs/promises';
+import QRCode from 'qrcode';
+import pino from 'pino';
+
+/**
+ * Conexão com o WhatsApp via Baileys (open source, não oficial), pareada por QR Code
+ * igual ao WhatsApp Web. A sessão fica salva em `pastaSessao`, então só é preciso
+ * ler o QR uma vez.
+ *
+ * Eventos:
+ *   'estado'  -> estado mudou (conectado, aguardando QR, etc.)
+ *   'recibo'  -> { msgId, status: 'entregue' | 'lido' }
+ */
+export class WhatsApp extends EventEmitter {
+  constructor({ pastaSessao, log = pino({ level: 'warn' }) }) {
+    super();
+    this.pastaSessao = pastaSessao;
+    this.log = log;
+    this.sock = null;
+    this.estado = 'desconectado'; // desconectado | conectando | aguardando_qr | conectado
+    this.qr = null; // imagem data:URL
+    this.numero = null;
+    this.cacheJid = new Map();
+  }
+
+  info() {
+    return { estado: this.estado, qr: this.qr, numero: this.numero };
+  }
+
+  #mudar(estado, extra = {}) {
+    Object.assign(this, { estado, ...extra });
+    this.emit('estado', this.info());
+  }
+
+  async iniciar() {
+    const baileys = await import('baileys');
+    const makeWASocket = baileys.default;
+    const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } = baileys;
+
+    this.#mudar('conectando', { qr: null });
+    const { state, saveCreds } = await useMultiFileAuthState(this.pastaSessao);
+    let version;
+    try {
+      ({ version } = await fetchLatestBaileysVersion());
+    } catch {
+      /* usa a versão embutida */
+    }
+
+    const sock = makeWASocket({
+      auth: state,
+      version,
+      logger: this.log.child({ modulo: 'baileys' }),
+      browser: Browsers.ubuntu('Roleta Amigo Oculto'),
+      markOnlineOnConnect: false,
+      syncFullHistory: false,
+    });
+    this.sock = sock;
+
+    sock.ev.on('creds.update', saveCreds);
+
+    sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
+      if (sock !== this.sock) return; // socket antigo
+      if (qr) {
+        this.#mudar('aguardando_qr', { qr: await QRCode.toDataURL(qr, { margin: 1, width: 300 }) });
+      }
+      if (connection === 'open') {
+        const id = sock.user?.id ?? '';
+        this.#mudar('conectado', { qr: null, numero: id.split(':')[0].split('@')[0] || null });
+      }
+      if (connection === 'close') {
+        const codigo = lastDisconnect?.error?.output?.statusCode;
+        if (codigo === DisconnectReason.loggedOut) {
+          // Desconectado pelo celular: apaga a sessão e gera um QR novo.
+          await rm(this.pastaSessao, { recursive: true, force: true });
+          this.#mudar('desconectado', { qr: null, numero: null });
+        } else {
+          this.#mudar('conectando', { qr: null });
+        }
+        setTimeout(() => this.iniciar().catch((e) => this.log.error(e)), 2000);
+      }
+    });
+
+    sock.ev.on('messages.update', (atualizacoes) => {
+      for (const { key, update } of atualizacoes) {
+        if (!key?.fromMe || update?.status == null) continue;
+        // 3 = entregue no celular, 4/5 = lido
+        if (update.status === 3) this.emit('recibo', { msgId: key.id, status: 'entregue' });
+        if (update.status >= 4) this.emit('recibo', { msgId: key.id, status: 'lido' });
+      }
+    });
+  }
+
+  /** Desconecta e apaga a sessão (para trocar de número ou ao terminar). */
+  async sair() {
+    try {
+      await this.sock?.logout();
+    } catch {
+      /* já desconectado */
+    }
+    await rm(this.pastaSessao, { recursive: true, force: true });
+  }
+
+  /**
+   * Descobre o ID do WhatsApp do número. Trata o "9º dígito" de celulares brasileiros:
+   * algumas contas antigas estão registradas sem o 9.
+   */
+  async #resolverJid(telefone) {
+    if (this.cacheJid.has(telefone)) return this.cacheJid.get(telefone);
+    const candidatos = [telefone];
+    const br = /^55(\d{2})(9?)(\d{8})$/.exec(telefone);
+    if (br) candidatos.push(br[2] ? `55${br[1]}${br[3]}` : `55${br[1]}9${br[3]}`);
+
+    for (const numero of candidatos) {
+      const [res] = (await this.sock.onWhatsApp(numero)) ?? [];
+      if (res?.exists) {
+        this.cacheJid.set(telefone, res.jid);
+        return res.jid;
+      }
+    }
+    return null;
+  }
+
+  /** Envia texto. Retorna o ID da mensagem. */
+  async enviar(telefone, texto) {
+    if (this.estado !== 'conectado') throw new Error('WhatsApp não está conectado');
+    const jid = await this.#resolverJid(telefone);
+    if (!jid) throw new Error('Este número não tem WhatsApp');
+    const msg = await this.sock.sendMessage(jid, { text: texto });
+    return msg?.key?.id ?? null;
+  }
+}
+
+/**
+ * Versão de mentira para testar o sistema sem celular (WHATSAPP_FAKE=1).
+ * Mostra as mensagens no terminal e simula a entrega.
+ */
+export class WhatsAppFake extends EventEmitter {
+  constructor() {
+    super();
+    this.estado = 'conectado';
+    this.numero = '5500000000000';
+    this.enviadas = [];
+  }
+  info() {
+    return { estado: this.estado, qr: null, numero: this.numero, fake: true };
+  }
+  async iniciar() {}
+  async sair() {}
+  async enviar(telefone, texto) {
+    if (telefone.endsWith('0000')) throw new Error('Este número não tem WhatsApp');
+    const msgId = `fake-${this.enviadas.length + 1}`;
+    this.enviadas.push({ telefone, texto, msgId });
+    console.log(`\n[WhatsApp FAKE] para +${telefone}:\n${texto}\n`);
+    setTimeout(() => this.emit('recibo', { msgId, status: 'entregue' }), 500);
+    return msgId;
+  }
+}

@@ -1,0 +1,16 @@
+[Unit]
+Description=Roleta do Amigo Oculto
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/roleta-wpp
+ExecStart=/usr/bin/npm start
+Restart=always
+RestartSec=5
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+
+[Install]
+WantedBy=multi-user.target
