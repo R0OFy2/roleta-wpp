@@ -4,6 +4,11 @@ import { WhatsApp, WhatsAppFake } from './whatsapp.js';
 import { Servico } from './servico.js';
 import { criarApp } from './app.js';
 
+if (!process.env.ADMIN_SENHA) {
+  console.error('\n❌ Falta a senha do painel.\n   Copie o arquivo .env.example para .env e preencha ADMIN_SENHA.\n');
+  process.exit(1);
+}
+
 const pastaDados = process.env.PASTA_DADOS || './dados';
 const porta = Number(process.env.PORTA || 3000);
 const fake = process.env.WHATSAPP_FAKE === '1';

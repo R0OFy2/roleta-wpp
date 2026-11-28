@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node --no-warnings --env-file-if-exists=.env src/index.js",
-    "dev": "WHATSAPP_FAKE=1 ADMIN_SENHA=teste INTERVALO_MIN_MS=500 INTERVALO_MAX_MS=1000 node --no-warnings --watch src/index.js",
+    "dev": "node --no-warnings --env-file=.env.teste --watch src/index.js",
     "test": "node --no-warnings --test test/*.test.js"
   },
   "dependencies": {
