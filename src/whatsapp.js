@@ -22,6 +22,7 @@ export class WhatsApp extends EventEmitter {
     this.qr = null; // imagem data:URL
     this.numero = null;
     this.cacheJid = new Map();
+    this.mensagens = new Map(); // id -> conteúdo das mensagens enviadas
   }
 
   info() {
@@ -36,7 +37,7 @@ export class WhatsApp extends EventEmitter {
   async iniciar() {
     const baileys = await import('baileys');
     const makeWASocket = baileys.default;
-    const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } = baileys;
+    const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers, makeCacheableSignalKeyStore } = baileys;
 
     this.#mudar('conectando', { qr: null });
     const { state, saveCreds } = await useMultiFileAuthState(this.pastaSessao);
@@ -47,10 +48,14 @@ export class WhatsApp extends EventEmitter {
       /* usa a versão embutida */
     }
 
+    const logBaileys = this.log.child({ modulo: 'baileys' });
     const sock = makeWASocket({
-      auth: state,
+      // Cache das chaves em memória: evita ler/gravar dezenas de arquivos a cada envio.
+      auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, logBaileys) },
+      // Se o celular de quem recebe pedir a mensagem de novo, o Baileys reenvia daqui.
+      getMessage: async (key) => this.mensagens.get(key.id),
       version,
-      logger: this.log.child({ modulo: 'baileys' }),
+      logger: logBaileys,
       browser: Browsers.ubuntu('Roleta Amigo Oculto'),
       markOnlineOnConnect: false,
       syncFullHistory: false,
@@ -137,6 +142,7 @@ export class WhatsApp extends EventEmitter {
     const jid = await this.#resolverJid(telefone);
     if (!jid) throw new Error('Este número não tem WhatsApp');
     const msg = await comLimite(this.sock.sendMessage(jid, { text: texto }), 45_000, 'enviar a mensagem');
+    if (msg?.key?.id) this.mensagens.set(msg.key.id, msg.message);
     registrar(`  ✅ enviada para +${telefone}`);
     return msg?.key?.id ?? null;
   }
