@@ -12,6 +12,19 @@ O organizador **não vê o resultado** e pode participar do sorteio.
 
 ---
 
+## ⚡ Jeito rápido (Windows)
+
+Precisa ter instalado o [Node.js LTS](https://nodejs.org) e o [Git](https://git-scm.com/download/win). Depois, abra o **Prompt de Comando** e cole:
+
+```bash
+git clone -b claude/jolly-allen-0a63jh https://github.com/R0OFy2/roleta-wpp.git && cd roleta-wpp && iniciar.bat
+```
+
+Ele instala tudo, pede para você criar uma senha e abre o painel no navegador.
+Nas próximas vezes, basta dar **dois cliques no `iniciar.bat`** dentro da pasta `roleta-wpp`.
+
+No Mac/Linux, use `./iniciar.sh` no lugar de `iniciar.bat`.
+
 ## Rodar no seu computador (recomendado)
 
 **1. Instale o Node.js:** baixe a versão **LTS** em <https://nodejs.org> (avançar, avançar, concluir).
