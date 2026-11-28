@@ -35,6 +35,8 @@ echo  Senha salva no arquivo .env
 
 :iniciar
 echo.
-start "" cmd /c "timeout /t 4 >nul & start http://localhost:3000"
+set "PORTA=3000"
+for /f "tokens=1,* delims==" %%a in ('findstr /b "PORTA=" .env') do set "PORTA=%%b"
+start "" cmd /c "timeout /t 4 >nul & start http://localhost:%PORTA%"
 call npm start
 pause
