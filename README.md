@@ -111,6 +111,19 @@ cd ~/roleta-wpp && git pull && npm ci --omit=dev && sudo systemctl restart rolet
 
 ---
 
+## Link de inscrição e sorteio agendado
+
+1. No grupo, clique em **Criar link de inscrição** e depois em **Mandar no WhatsApp** para enviar no grupo da família.
+2. Cada pessoa abre o link, coloca **nome + WhatsApp** e já aparece na sua lista. Nome repetido é recusado; número sem WhatsApp também.
+3. Em **⏰ Agendar o sorteio**, escolha dia e hora. Na hora marcada, as inscrições fecham e o sistema sorteia e envia sozinho.
+4. **Deixe o computador ligado e o WhatsApp conectado até a hora do sorteio.** Se o WhatsApp estiver desconectado na hora, o painel mostra o aviso e o sistema tenta de novo a cada 30 segundos.
+
+Para o link sair com o endereço público, coloque no `.env`, por exemplo:
+
+```
+URL_PUBLICA=https://nex7.tail22f018.ts.net:8443
+```
+
 ## Como usar
 
 1. **Conecte o WhatsApp**: WhatsApp no celular → ⋮ → *Dispositivos conectados* → *Conectar um dispositivo* → leia o QR Code da tela.

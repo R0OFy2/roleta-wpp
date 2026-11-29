@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as esperar } from 'node:timers/promises';
 import { transacao } from './db.js';
 import { chaveNome, limparNome, normalizarTelefone } from './normaliza.js';
@@ -9,6 +9,13 @@ import { montarMensagem } from './mensagem.js';
 export class ErroUsuario extends Error {}
 
 const ORDEM_STATUS = { enviado: 1, entregue: 2, lido: 3 };
+const LIMITE_PARTICIPANTES = 300;
+
+/** Data/hora local no formato do campo datetime-local: "2026-12-20T20:00". */
+export function agoraLocal(d = new Date()) {
+  const z = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
+}
 
 /**
  * Regras do sistema. Os pares sorteados NUNCA saem daqui para a tela do organizador:
@@ -34,7 +41,7 @@ export class Servico {
   listarGrupos() {
     return this.db
       .prepare(
-        `SELECT g.id, g.nome, g.data_evento, g.sorteado_em,
+        `SELECT g.id, g.nome, g.data_evento, g.sorteado_em, g.sortear_em, g.inscricoes_abertas,
                 COUNT(p.id) AS participantes,
                 SUM(p.status IN ('enviado','entregue','lido')) AS enviados
            FROM grupos g LEFT JOIN participantes p ON p.grupo_id = g.id
@@ -91,6 +98,10 @@ export class Servico {
       mensagem: g.mensagem,
       evitarMesmoNumero: !!g.evitar_mesmo_numero,
       sorteadoEm: g.sorteado_em,
+      conviteToken: g.convite_token,
+      inscricoesAbertas: !!g.inscricoes_abertas,
+      sortearEm: g.sortear_em,
+      agendamentoErro: g.agendamento_erro,
       enviando: this.enviando.has(id),
       participantes,
       restricoes,
@@ -155,11 +166,21 @@ export class Servico {
     this.#exigirNaoSorteado(this.#grupo(grupoId));
     const { limpo, chave } = this.#validarNome(grupoId, nome);
     const tel = this.#validarTelefone(telefone);
-    const id = randomUUID();
-    this.db
-      .prepare('INSERT INTO participantes (id, grupo_id, nome, nome_chave, telefone) VALUES (?, ?, ?, ?, ?)')
-      .run(id, grupoId, limpo, chave, tel);
+    this.#inserirParticipante(grupoId, limpo, chave, tel);
     return this.obterGrupo(grupoId);
+  }
+
+  #inserirParticipante(grupoId, nome, chave, telefone) {
+    const total = this.db.prepare('SELECT COUNT(*) AS n FROM participantes WHERE grupo_id = ?').get(grupoId).n;
+    if (total >= LIMITE_PARTICIPANTES) throw new ErroUsuario('O grupo atingiu o limite de participantes.');
+    try {
+      this.db
+        .prepare('INSERT INTO participantes (id, grupo_id, nome, nome_chave, telefone) VALUES (?, ?, ?, ?, ?)')
+        .run(randomUUID(), grupoId, nome, chave, telefone);
+    } catch (e) {
+      if (String(e.message).includes('UNIQUE')) throw new ErroUsuario(`Já existe "${nome}" no grupo. Use um nome diferente.`);
+      throw e;
+    }
   }
 
   /** O nome só muda antes do sorteio; o telefone pode ser corrigido depois (e reenviado). */
@@ -212,6 +233,102 @@ export class Servico {
     return this.obterGrupo(grupoId);
   }
 
+  // ---------- Link de inscrição ----------
+
+  /** Abre/fecha as inscrições pelo link. novoLink=true troca o endereço (o antigo para de funcionar). */
+  configurarConvite(grupoId, { aberto, novoLink = false }) {
+    const g = this.#grupo(grupoId);
+    if (aberto) this.#exigirNaoSorteado(g);
+    const token = !g.convite_token || novoLink ? randomBytes(9).toString('base64url') : g.convite_token;
+    this.db
+      .prepare('UPDATE grupos SET convite_token = ?, inscricoes_abertas = ? WHERE id = ?')
+      .run(token, aberto ? 1 : 0, grupoId);
+    return this.obterGrupo(grupoId);
+  }
+
+  #grupoPorConvite(token) {
+    const g = token && this.db.prepare('SELECT * FROM grupos WHERE convite_token = ?').get(token);
+    if (!g) throw new ErroUsuario('Link de inscrição inválido. Peça um novo link para quem organizou.');
+    return g;
+  }
+
+  /** Dados públicos do convite. Nunca inclui telefones nem pares. */
+  infoConvite(token) {
+    const g = this.#grupoPorConvite(token);
+    const nomes = this.db
+      .prepare('SELECT nome FROM participantes WHERE grupo_id = ? ORDER BY nome COLLATE NOCASE')
+      .all(g.id)
+      .map((p) => p.nome);
+    return {
+      nome: g.nome,
+      dataEvento: g.data_evento,
+      valor: g.valor,
+      sortearEm: g.sortear_em,
+      aberto: !!g.inscricoes_abertas && !g.sorteado_em,
+      sorteado: !!g.sorteado_em,
+      participantes: nomes,
+    };
+  }
+
+  /** Inscrição feita pela própria pessoa no link. */
+  async inscrever(token, { nome, telefone }) {
+    let g = this.#grupoPorConvite(token);
+    if (g.sorteado_em) throw new ErroUsuario('O sorteio já foi feito, as inscrições estão encerradas.');
+    if (!g.inscricoes_abertas) throw new ErroUsuario('As inscrições estão fechadas.');
+    const { limpo } = this.#validarNome(g.id, nome);
+    const tel = this.#validarTelefone(telefone);
+
+    // Confere se o número tem WhatsApp (se a consulta falhar, aceita mesmo assim).
+    if (this.wa.estado === 'conectado' && this.wa.temWhatsApp) {
+      if ((await this.wa.temWhatsApp(tel)) === false) {
+        throw new ErroUsuario('Esse número não tem WhatsApp. Confira o DDD e o número.');
+      }
+    }
+
+    // Revalida depois da consulta: o sorteio pode ter acontecido nesse meio-tempo.
+    g = this.#grupoPorConvite(token);
+    if (g.sorteado_em || !g.inscricoes_abertas) throw new ErroUsuario('As inscrições acabaram de ser encerradas.');
+    const { chave } = this.#validarNome(g.id, limpo);
+    this.#inserirParticipante(g.id, limpo, chave, tel);
+    return { ...this.infoConvite(token), inscrito: limpo };
+  }
+
+  // ---------- Sorteio agendado ----------
+
+  /** sortearEm: "AAAA-MM-DDTHH:MM" (horário do computador onde o sistema roda) ou null para cancelar. */
+  agendar(grupoId, { sortearEm }) {
+    const g = this.#grupo(grupoId);
+    this.#exigirNaoSorteado(g);
+    if (sortearEm) {
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(sortearEm)) throw new ErroUsuario('Data e hora inválidas.');
+      if (sortearEm <= agoraLocal()) throw new ErroUsuario('Escolha uma data e hora no futuro.');
+    }
+    this.db
+      .prepare('UPDATE grupos SET sortear_em = ?, agendamento_erro = NULL WHERE id = ?')
+      .run(sortearEm || null, grupoId);
+    return this.obterGrupo(grupoId);
+  }
+
+  /**
+   * Chamado a cada 30 s: sorteia os grupos cujo horário chegou. Se não der (ex.: WhatsApp
+   * desconectado), guarda o motivo para o painel e tenta de novo na próxima rodada.
+   */
+  verificarAgendamentos(agora = agoraLocal()) {
+    const vencidos = this.db
+      .prepare('SELECT id, nome FROM grupos WHERE sortear_em IS NOT NULL AND sorteado_em IS NULL AND sortear_em <= ?')
+      .all(agora);
+    for (const g of vencidos) {
+      try {
+        this.sortear(g.id);
+        console.log(`[${new Date().toLocaleTimeString('pt-BR')}] ⏰ Sorteio agendado de "${g.nome}" realizado!`);
+      } catch (e) {
+        const motivo = e instanceof ErroUsuario ? e.message : 'Erro inesperado.';
+        this.db.prepare('UPDATE grupos SET agendamento_erro = ? WHERE id = ?').run(motivo, g.id);
+        if (!(e instanceof ErroUsuario)) console.error(e);
+      }
+    }
+  }
+
   // ---------- Sorteio e envio ----------
 
   sortear(grupoId) {
@@ -244,7 +361,9 @@ export class Servico {
           WHERE id = ?`
       );
       for (const [de, para] of pares) upd.run(para, de);
-      this.db.prepare(`UPDATE grupos SET sorteado_em = datetime('now') WHERE id = ?`).run(grupoId);
+      this.db
+        .prepare(`UPDATE grupos SET sorteado_em = datetime('now'), inscricoes_abertas = 0, agendamento_erro = NULL WHERE id = ?`)
+        .run(grupoId);
     });
 
     this.processarFila(grupoId);

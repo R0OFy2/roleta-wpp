@@ -213,6 +213,22 @@ dialog .linha { justify-content: flex-end; }
 }
 @keyframes cair { to { transform: translateY(110vh) rotate(540deg); } }
 
+/* ---------- Convite / agendamento ---------- */
+.detalhes { display: grid; gap: 6px; background: #fff4e0; border-radius: 12px; padding: 12px 14px; margin: 8px 0 12px; font-size: .95rem; }
+.detalhes:empty { display: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { background: #e3f4ea; color: var(--verde-escuro); font-weight: 700; padding: 6px 12px; border-radius: 999px; font-size: .9rem; }
+.chip:nth-child(3n+2) { background: #fdecec; color: var(--vermelho-escuro); }
+.chip:nth-child(3n+3) { background: #fff1c2; color: #7a5600; }
+.link-convite {
+  display: flex; gap: 8px; align-items: center; background: #fff; border: 2px dashed var(--borda);
+  border-radius: 12px; padding: 10px 12px; word-break: break-all; font-weight: 700; font-size: .92rem; margin-bottom: 10px;
+}
+.contagem { font-size: 1.05rem; font-weight: 800; color: var(--verde-escuro); margin: 6px 0 10px; }
+.erro-box { background: #fde0e0; color: var(--vermelho-escuro); border-radius: 12px; padding: 10px 12px; font-weight: 700; margin: 8px 0; }
+.alerta-box { background: #fff1c2; color: #6b4b00; border-radius: 12px; padding: 10px 12px; font-size: .9rem; margin: 8px 0; }
+.botao-whats { background: #25d366; box-shadow: 0 4px 0 #128c4b; }
+
 @media (max-width: 520px) {
   .marca { font-size: 1.3rem; }
   h1 { font-size: 1.8rem; }

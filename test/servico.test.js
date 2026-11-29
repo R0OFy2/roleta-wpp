@@ -98,3 +98,78 @@ test('API exige login', async () => {
   const r = await app.request('/api/grupos', { headers: { cookie } });
   assert.equal(r.status, 200);
 });
+
+test('inscrição pelo link: nome único, telefone repetido e número sem WhatsApp', async () => {
+  const { servico } = montar();
+  const g = servico.criarGrupo({ nome: 'Família' });
+  assert.throws(() => servico.infoConvite('nao-existe'), ErroUsuario);
+
+  const { conviteToken } = servico.configurarConvite(g.id, { aberto: true });
+  assert.ok(conviteToken);
+  await servico.inscrever(conviteToken, { nome: 'Mãe', telefone: '(11) 91111-1111' });
+  await servico.inscrever(conviteToken, { nome: 'Joãozinho', telefone: '11911111111' });
+  await assert.rejects(servico.inscrever(conviteToken, { nome: 'mae', telefone: '11922222222' }), /Já existe/);
+  await assert.rejects(servico.inscrever(conviteToken, { nome: 'Pai', telefone: '11 90000-0000' }), /não tem WhatsApp/);
+
+  const info = servico.infoConvite(conviteToken);
+  assert.deepEqual(info.participantes, ['Joãozinho', 'Mãe']);
+  assert.ok(!JSON.stringify(info).includes('91111'), 'telefones não aparecem na página pública');
+
+  servico.configurarConvite(g.id, { aberto: false });
+  await assert.rejects(servico.inscrever(conviteToken, { nome: 'Tio', telefone: '11933333333' }), /fechadas/);
+
+  const novo = servico.configurarConvite(g.id, { aberto: true, novoLink: true });
+  assert.notEqual(novo.conviteToken, conviteToken);
+  assert.throws(() => servico.infoConvite(conviteToken), ErroUsuario);
+});
+
+test('sorteio agendado acontece na hora e fecha as inscrições', async () => {
+  const { servico, wa } = montar();
+  const g = servico.criarGrupo({ nome: 'Natal' });
+  const { conviteToken } = servico.configurarConvite(g.id, { aberto: true });
+  for (const [n, t] of [['A', '11911111111'], ['B', '11922222222'], ['C', '11933333333']]) {
+    await servico.inscrever(conviteToken, { nome: n, telefone: t });
+  }
+  assert.throws(() => servico.agendar(g.id, { sortearEm: '2020-01-01T10:00' }), /futuro/);
+  servico.agendar(g.id, { sortearEm: '2099-12-20T20:00' });
+
+  servico.verificarAgendamentos('2099-12-20T19:59');
+  assert.equal(servico.obterGrupo(g.id).sorteadoEm, null, 'ainda não chegou a hora');
+
+  wa.estado = 'desconectado';
+  servico.verificarAgendamentos('2099-12-20T20:00');
+  assert.match(servico.obterGrupo(g.id).agendamentoErro, /Conecte o WhatsApp/);
+
+  wa.estado = 'conectado';
+  servico.verificarAgendamentos('2099-12-20T20:01');
+  const depois = servico.obterGrupo(g.id);
+  assert.ok(depois.sorteadoEm);
+  assert.equal(depois.inscricoesAbertas, false);
+  assert.equal(depois.agendamentoErro, null);
+  await servico.processarFila(g.id);
+  assert.equal(wa.enviadas.length, 3);
+  assert.equal(servico.infoConvite(conviteToken).sorteado, true);
+});
+
+test('página pública não exige login e limita abusos', async () => {
+  const { servico, wa } = montar();
+  const app = criarApp({ servico, whatsapp: wa, senha: 'segredo' });
+  const g = servico.criarGrupo({ nome: 'X' });
+  const { conviteToken } = servico.configurarConvite(g.id, { aberto: true });
+  assert.equal((await app.request(`/c/${conviteToken}`)).status, 200);
+  assert.equal((await app.request(`/publico/convite/${conviteToken}`)).status, 200);
+  const r = await app.request(`/publico/convite/${conviteToken}`, {
+    method: 'POST',
+    body: JSON.stringify({ nome: 'Ana', telefone: '11911111111' }),
+  });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).inscrito, 'Ana');
+  let ultimo;
+  for (let i = 0; i < 25; i++) {
+    ultimo = await app.request(`/publico/convite/${conviteToken}`, {
+      method: 'POST',
+      body: JSON.stringify({ nome: `P${i}`, telefone: '11922222222' }),
+    });
+  }
+  assert.equal(ultimo.status, 429);
+});

@@ -21,7 +21,17 @@ const servico = new Servico({
   whatsapp,
   intervaloMs: [Number(process.env.INTERVALO_MIN_MS ?? 3000), Number(process.env.INTERVALO_MAX_MS ?? 8000)],
 });
-const app = criarApp({ servico, whatsapp, senha: process.env.ADMIN_SENHA, segredo: process.env.SEGREDO_SESSAO });
+const app = criarApp({
+  servico,
+  whatsapp,
+  senha: process.env.ADMIN_SENHA,
+  segredo: process.env.SEGREDO_SESSAO,
+  urlPublica: process.env.URL_PUBLICA?.replace(/\/+$/, '') || null,
+});
+
+// Sorteios agendados: confere a cada 30 segundos.
+setInterval(() => servico.verificarAgendamentos(), 30_000);
+setTimeout(() => servico.verificarAgendamentos(), 5_000);
 
 await whatsapp.iniciar();
 /** Endereços do PC na rede local, para abrir o painel no celular (mesmo Wi-Fi). */

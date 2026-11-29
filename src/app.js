@@ -3,13 +3,14 @@ import { getSignedCookie, setSignedCookie, deleteCookie } from 'hono/cookie';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { setTimeout as esperar } from 'node:timers/promises';
+import { readFile } from 'node:fs/promises';
 import { ErroUsuario } from './servico.js';
 import { MENSAGEM_PADRAO, montarMensagem } from './mensagem.js';
 
 const COOKIE = 'roleta_sessao';
 const hash = (s) => createHash('sha256').update(s).digest();
 
-export function criarApp({ servico, whatsapp, senha, segredo }) {
+export function criarApp({ servico, whatsapp, senha, segredo, urlPublica = null }) {
   if (!senha) throw new Error('Defina ADMIN_SENHA');
   const segredoCookie = segredo || hash('roleta:' + senha).toString('hex');
   const app = new Hono();
@@ -18,6 +19,26 @@ export function criarApp({ servico, whatsapp, senha, segredo }) {
     if (err instanceof ErroUsuario) return c.json({ erro: err.message }, 400);
     console.error(err);
     return c.json({ erro: 'Erro inesperado no servidor.' }, 500);
+  });
+
+  // ---------- Página pública de inscrição (sem login) ----------
+
+  const tentativas = new Map(); // ip -> horários das últimas inscrições
+  const ipDe = (c) =>
+    c.req.header('x-forwarded-for')?.split(',')[0].trim() || c.env?.incoming?.socket?.remoteAddress || '?';
+
+  app.get('/c/:token', async (c) => c.html(await readFile(new URL('../public/convite.html', import.meta.url), 'utf8')));
+  app.get('/publico/convite/:token', (c) => c.json(servico.infoConvite(c.req.param('token'))));
+  app.post('/publico/convite/:token', async (c) => {
+    const ip = ipDe(c);
+    const agora = Date.now();
+    const recentes = (tentativas.get(ip) || []).filter((t) => agora - t < 10 * 60_000);
+    if (recentes.length >= 20) {
+      return c.json({ erro: 'Muitas inscrições seguidas. Espere alguns minutos e tente de novo.' }, 429);
+    }
+    tentativas.set(ip, [...recentes, agora]);
+    const dados = await c.req.json().catch(() => ({}));
+    return c.json(await servico.inscrever(c.req.param('token'), { nome: dados.nome, telefone: dados.telefone }));
   });
 
   // ---------- Login ----------
@@ -63,6 +84,7 @@ export function criarApp({ servico, whatsapp, senha, segredo }) {
 
   const corpo = (c) => c.req.json().catch(() => ({}));
 
+  app.get('/api/config', (c) => c.json({ urlPublica }));
   app.get('/api/mensagem-padrao', (c) => c.json({ mensagem: MENSAGEM_PADRAO }));
   app.post('/api/previa', async (c) => {
     const { mensagem, nome, grupo, dataEvento, valor } = await corpo(c);
@@ -97,6 +119,8 @@ export function criarApp({ servico, whatsapp, senha, segredo }) {
     c.json(servico.removerRestricao(c.req.param('id'), await corpo(c)))
   );
 
+  app.put('/api/grupos/:id/convite', async (c) => c.json(servico.configurarConvite(c.req.param('id'), await corpo(c))));
+  app.put('/api/grupos/:id/agendamento', async (c) => c.json(servico.agendar(c.req.param('id'), await corpo(c))));
   app.post('/api/grupos/:id/sortear', (c) => c.json(servico.sortear(c.req.param('id'))));
   app.post('/api/grupos/:id/desfazer', (c) => c.json(servico.desfazerSorteio(c.req.param('id'))));
   app.post('/api/grupos/:id/reenviar', async (c) => {

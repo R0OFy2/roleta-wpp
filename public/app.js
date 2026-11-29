@@ -98,6 +98,36 @@ function perguntar(titulo, campos) {
   });
 }
 
+function dataHora(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(v || '');
+  if (!m) return v || '';
+  return `${m[3]}/${m[2]}/${m[1]}` + (m[4] ? ` às ${m[4]}:${m[5]}` : '');
+}
+
+/** "Faltam 3 dias e 4 h" até a data/hora local "AAAA-MM-DDTHH:MM". */
+function faltam(v) {
+  const ms = new Date(v) - Date.now();
+  if (!(ms > 0)) return 'É agora! O sorteio acontece em instantes…';
+  const min = Math.floor(ms / 60000);
+  const d = Math.floor(min / 1440);
+  const h = Math.floor((min % 1440) / 60);
+  const m = min % 60;
+  if (d) return `Faltam ${d} dia${d > 1 ? 's' : ''} e ${h} h`;
+  if (h) return `Faltam ${h} h e ${m} min`;
+  return `Faltam ${m || 1} min`;
+}
+
+async function copiar(texto) {
+  try {
+    await navigator.clipboard.writeText(texto);
+    avisar('Link copiado! 📋');
+  } catch {
+    prompt('Copie o link:', texto); // sem HTTPS o navegador bloqueia a cópia automática
+  }
+}
+
+let config = { urlPublica: null };
+
 const NOMES_STATUS = {
   pendente: 'Na fila',
   enviando: 'Enviando…',
@@ -231,7 +261,7 @@ async function telaInicio() {
         .map(
           (g) => `
         <li><span class="avatar">🎄</span><a class="nome" href="#/grupo/${g.id}">${esc(g.nome)}
-          <span class="sub">${g.participantes} participante(s)${g.sorteado_em ? ` · ${g.enviados}/${g.participantes} mensagens enviadas` : ' · ainda não sorteado'}</span></a>
+          <span class="sub">${g.participantes} participante(s)${g.sorteado_em ? ` · ${g.enviados}/${g.participantes} mensagens enviadas` : g.sortear_em ? ` · ⏰ sorteio ${esc(dataHora(g.sortear_em))}` : ' · ainda não sorteado'}${!g.sorteado_em && g.inscricoes_abertas ? ' · 📨 inscrições abertas' : ''}</span></a>
           <span class="selo ${g.sorteado_em ? 'entregue' : 'pendente'}">${g.sorteado_em ? 'Sorteado' : 'Montando'}</span>
         </li>`
         )
@@ -246,7 +276,7 @@ async function telaGrupo(id) {
   let g;
   let wa;
   try {
-    [g, wa] = await Promise.all([api(`/grupos/${id}`), api('/whatsapp')]);
+    [g, wa, config] = await Promise.all([api(`/grupos/${id}`), api('/whatsapp'), api('/config')]);
   } catch (e) {
     if (rota === rotaAtual) app.innerHTML = `<div class="cartao vazio">${esc(e.message)} <a href="#/">Voltar</a></div>`;
     return;
@@ -313,19 +343,138 @@ async function telaGrupo(id) {
   // ----- Antes do sorteio -----
 
   function htmlMontagem() {
-    const tels = contagemTelefones();
+    return htmlConvite() + htmlAgendamento() + htmlParticipantesCartao() + htmlMontagemResto();
+  }
+
+  function linkConvite() {
+    const base = config.urlPublica || location.origin;
+    return `${base}/c/${g.conviteToken}`;
+  }
+
+  function htmlConvite() {
+    if (!g.inscricoesAbertas) {
+      return `
+      <section class="cartao">
+        <h2>📨 Link de inscrição</h2>
+        <div class="dica">Mande um link no grupo da família: cada pessoa coloca o próprio nome e WhatsApp, e aparece aqui na lista automaticamente.</div>
+        <button id="abrir-convite" style="width:100%">Criar link de inscrição</button>
+      </section>`;
+    }
+    const link = linkConvite();
+    const local = !config.urlPublica && /^(localhost|127\.|192\.168\.|10\.)/.test(location.hostname);
+    return `
+      <section class="cartao">
+        <h2>📨 Inscrições abertas</h2>
+        <div class="dica">Mande este link para a família. Quem se inscrever aparece na lista abaixo.</div>
+        <div class="link-convite">🔗 <span>${esc(link)}</span></div>
+        ${local ? '<div class="alerta-box">⚠️ Você abriu o painel por um endereço local, então este link só funciona na sua rede. Abra o painel pelo endereço público (o do Tailscale) para gerar o link certo, ou coloque <code>URL_PUBLICA=</code> no arquivo <code>.env</code>.</div>' : ''}
+        <div class="linha">
+          <button id="compartilhar" class="botao-whats">Mandar no WhatsApp</button>
+          <button id="copiar" class="secundario">Copiar link</button>
+        </div>
+        <div class="linha" style="margin-top:6px">
+          <button id="fechar-convite" class="link fixo">Fechar inscrições</button>
+          <button id="novo-link" class="link fixo">Gerar link novo</button>
+        </div>
+      </section>`;
+  }
+
+  function htmlAgendamento() {
+    if (g.sortearEm) {
+      return `
+      <section class="cartao">
+        <h2>⏰ Sorteio automático</h2>
+        <div class="detalhes"><div>🎲 <b>${esc(dataHora(g.sortearEm))}</b></div></div>
+        <div class="contagem" id="contagem">${faltam(g.sortearEm)}</div>
+        ${g.agendamentoErro ? `<div class="erro-box">⚠️ Não foi possível sortear: ${esc(g.agendamentoErro)} O sistema tenta de novo a cada 30 segundos.</div>` : ''}
+        <div class="dica">Na hora marcada, as inscrições fecham, o sorteio é feito e cada pessoa recebe no WhatsApp quem tirou. <b>Deixe o computador ligado e o WhatsApp conectado até lá.</b></div>
+        <button id="cancelar-agenda" class="perigo" style="width:100%">Cancelar agendamento</button>
+      </section>`;
+    }
+    return `
+      <section class="cartao">
+        <h2>⏰ Agendar o sorteio</h2>
+        <div class="dica">Escolha o dia e a hora. O sistema sorteia e manda as mensagens sozinho.</div>
+        <form id="form-agenda" class="linha">
+          <input type="datetime-local" name="sortearEm" required />
+          <button class="fixo" type="submit">Agendar</button>
+        </form>
+      </section>`;
+  }
+
+  function ligarConviteAgendamento() {
+    const conv = (dados, msg) => executar(() => api(`/grupos/${id}/convite`, { metodo: 'PUT', dados }), msg);
+    const on = (sel, fn) => {
+      const el = $(sel);
+      if (el) el.onclick = fn;
+    };
+    on('#abrir-convite', () => conv({ aberto: true }, 'Link criado! Agora é só mandar para a família.'));
+    on('#fechar-convite', () => {
+      if (confirm('Fechar as inscrições? Quem abrir o link verá que estão encerradas.')) conv({ aberto: false }, 'Inscrições fechadas.');
+    });
+    on('#novo-link', () => {
+      if (confirm('Gerar um link novo? O link antigo para de funcionar.')) conv({ aberto: true, novoLink: true }, 'Link novo criado.');
+    });
+    on('#copiar', () => copiar(linkConvite()));
+    on('#compartilhar', () => {
+      const texto =
+        `🎁 *Amigo Oculto ${g.nome}*\n\nEntre no link e coloque seu nome e WhatsApp para participar:\n${linkConvite()}` +
+        (g.sortearEm ? `\n\n🎲 O sorteio será em ${dataHora(g.sortearEm)} e cada um recebe no WhatsApp quem tirou!` : '');
+      window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank');
+    });
+    on('#cancelar-agenda', () => {
+      if (confirm('Cancelar o sorteio automático?'))
+        executar(() => api(`/grupos/${id}/agendamento`, { metodo: 'PUT', dados: { sortearEm: null } }), 'Agendamento cancelado.');
+    });
+    const fa = $('#form-agenda');
+    if (fa) {
+      fa.onsubmit = (e) => {
+        e.preventDefault();
+        executar(
+          () => api(`/grupos/${id}/agendamento`, { metodo: 'PUT', dados: { sortearEm: fa.sortearEm.value } }),
+          '⏰ Sorteio agendado!'
+        );
+      };
+    }
+  }
+
+  /** Botões de editar/remover da lista de participantes (religados quando a lista muda). */
+  function ligarLista() {
+    app.querySelectorAll('[data-remover]').forEach((b) => {
+      b.onclick = () => executar(() => api(`/grupos/${id}/participantes/${b.dataset.remover}`, { metodo: 'DELETE' }));
+    });
+    app.querySelectorAll('[data-editar]').forEach((b) => {
+      b.onclick = async () => {
+        const p = g.participantes.find((x) => x.id === b.dataset.editar);
+        const r = await perguntar(`Editar ${p.nome}`, [
+          { nome: 'nome', rotulo: 'Nome', valor: p.nome },
+          { nome: 'telefone', rotulo: 'WhatsApp (DDD + número)', valor: formatarTelefone(p.telefone), tel: true },
+        ]);
+        if (r) executar(() => api(`/grupos/${id}/participantes/${p.id}`, { metodo: 'PUT', dados: r }), 'Salvo.');
+      };
+    });
+  }
+
+  function htmlParticipantesCartao() {
     const n = g.participantes.length;
     return `
       <section class="cartao">
-        <h2>Participantes (${n})</h2>
+        <h2>Participantes (<span id="n-part">${n}</span>)</h2>
         <div class="dica">O nome não pode repetir. O telefone pode: crianças podem usar o WhatsApp dos pais, e cada pessoa recebe a própria mensagem com o nome dela.</div>
         <form id="form-part" class="linha" style="margin-bottom:8px">
           <input name="nome" placeholder="Nome" required autocomplete="off" />
           <input name="telefone" placeholder="WhatsApp: (11) 99999-9999" required inputmode="tel" autocomplete="off" />
           <button class="fixo" type="submit">Adicionar</button>
         </form>
-        <ul class="lista">
-          ${
+        <ul class="lista" id="lista-part">
+          ${htmlListaParticipantes()}
+        </ul>
+      </section>`;
+  }
+
+  function htmlListaParticipantes() {
+    const tels = contagemTelefones();
+    return (
             g.participantes
               .map(
                 (p) => `
@@ -339,10 +488,13 @@ async function telaGrupo(id) {
               </span>
             </li>`
               )
-              .join('') || '<li class="vazio">Adicione pelo menos 3 pessoas.</li>'
-          }
-        </ul>
-      </section>
+              .join('') || '<li class="vazio">Adicione as pessoas aqui ou mande o link de inscrição.</li>'
+    );
+  }
+
+  function htmlMontagemResto() {
+    const n = g.participantes.length;
+    return `
 
       <section class="cartao">
         <h2>Restrições <span class="dica">(opcional)</span></h2>
@@ -370,7 +522,7 @@ async function telaGrupo(id) {
       </section>
 
       <section class="cartao">
-        <button class="grande" id="sortear" ${n < 3 || wa.estado !== 'conectado' ? 'disabled' : ''}>🎲 Sortear e enviar no WhatsApp</button>
+        <button class="grande" id="sortear" ${n < 3 || wa.estado !== 'conectado' ? 'disabled' : ''}>${g.sortearEm ? '🎲 Sortear agora (sem esperar)' : '🎲 Sortear e enviar no WhatsApp'}</button>
         <div class="dica" style="text-align:center">
           ${
             wa.estado !== 'conectado'
@@ -393,19 +545,8 @@ async function telaGrupo(id) {
       );
       if (novo) $('#form-part').nome.focus();
     };
-    app.querySelectorAll('[data-remover]').forEach((b) => {
-      b.onclick = () => executar(() => api(`/grupos/${id}/participantes/${b.dataset.remover}`, { metodo: 'DELETE' }));
-    });
-    app.querySelectorAll('[data-editar]').forEach((b) => {
-      b.onclick = async () => {
-        const p = g.participantes.find((x) => x.id === b.dataset.editar);
-        const r = await perguntar(`Editar ${p.nome}`, [
-          { nome: 'nome', rotulo: 'Nome', valor: p.nome },
-          { nome: 'telefone', rotulo: 'WhatsApp (DDD + número)', valor: formatarTelefone(p.telefone), tel: true },
-        ]);
-        if (r) executar(() => api(`/grupos/${id}/participantes/${p.id}`, { metodo: 'PUT', dados: r }), 'Salvo.');
-      };
-    });
+    ligarConviteAgendamento();
+    ligarLista();
     const fr = $('#form-rest');
     if (fr) {
       fr.onsubmit = (e) => {
@@ -570,13 +711,17 @@ async function telaGrupo(id) {
   desenhar();
 
   // Atualiza o status do WhatsApp e do envio sem apagar o que está sendo digitado.
-  let ultimo = JSON.stringify([g.participantes, g.enviando, g.sorteadoEm, wa.estado, wa.qr]);
+  let ultimo = JSON.stringify([g.participantes, g.enviando, g.sorteadoEm, wa.estado, wa.qr, g.agendamentoErro]);
   timerAtualizar = setInterval(async () => {
     const [ng, nw] = await Promise.all([api(`/grupos/${id}`), api('/whatsapp')]).catch(() => []);
     if (!ng || rota !== rotaAtual) return;
-    const chave = JSON.stringify([ng.participantes, ng.enviando, ng.sorteadoEm, nw.estado, nw.qr]);
+    if ($('#contagem') && g.sortearEm) $('#contagem').textContent = faltam(g.sortearEm);
+    const chave = JSON.stringify([ng.participantes, ng.enviando, ng.sorteadoEm, nw.estado, nw.qr, ng.agendamentoErro]);
     if (chave === ultimo) return;
-    const mudouEstrutura = ng.sorteadoEm !== g.sorteadoEm || (nw.estado === 'conectado') !== (wa.estado === 'conectado');
+    const mudouEstrutura =
+      ng.sorteadoEm !== g.sorteadoEm ||
+      (nw.estado === 'conectado') !== (wa.estado === 'conectado') ||
+      ng.agendamentoErro !== g.agendamentoErro;
     ultimo = chave;
     g = ng;
     wa = nw;
@@ -588,6 +733,12 @@ async function telaGrupo(id) {
       if ($('#wa')) {
         $('#wa').innerHTML = htmlWhatsApp(wa);
         ligarWhatsApp($('#wa'));
+      }
+      // Novas inscrições pelo link: atualiza só a lista (não apaga o que está sendo digitado).
+      if ($('#lista-part')) {
+        $('#lista-part').innerHTML = htmlListaParticipantes();
+        $('#n-part').textContent = g.participantes.length;
+        ligarLista();
       }
     } else {
       desenhar();

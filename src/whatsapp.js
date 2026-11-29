@@ -135,6 +135,16 @@ export class WhatsApp extends EventEmitter {
     return null;
   }
 
+  /** true/false se o número tem WhatsApp; null se não deu para saber. */
+  async temWhatsApp(telefone) {
+    if (this.estado !== 'conectado') return null;
+    try {
+      return !!(await this.#resolverJid(telefone));
+    } catch {
+      return null;
+    }
+  }
+
   /** Envia texto. Retorna o ID da mensagem. */
   async enviar(telefone, texto) {
     if (this.estado !== 'conectado') throw new Error('WhatsApp não está conectado');
@@ -180,6 +190,9 @@ export class WhatsAppFake extends EventEmitter {
   }
   async iniciar() {}
   async sair() {}
+  async temWhatsApp(telefone) {
+    return !telefone.endsWith('0000');
+  }
   async enviar(telefone, texto) {
     if (telefone.endsWith('0000')) throw new Error('Este número não tem WhatsApp');
     const msgId = `fake-${this.enviadas.length + 1}`;
