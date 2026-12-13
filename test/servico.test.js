@@ -195,3 +195,44 @@ test('organizador define pares: valida conflitos e o resultado respeita', async 
   assert.match(msg('Carla'), /Você tirou: \*Beto\*/);
   assert.throws(() => servico.removerPar(g.id, { deId: id('Ana') }), /já foi feito/);
 });
+
+test('número errado depois do sorteio: apaga a mensagem errada e reenvia com o mesmo amigo', async () => {
+  const { servico, wa } = montar();
+  const g = servico.criarGrupo({ nome: 'Natal' });
+  for (const [n, t] of [['Ana', '11911111111'], ['Beto', '11922222222'], ['Carla', '11933333333']]) {
+    servico.adicionarParticipante(g.id, { nome: n, telefone: t });
+  }
+  servico.sortear(g.id);
+  await servico.processarFila(g.id);
+  const antes = wa.enviadas.find((m) => m.texto.includes('Olá, *Beto*'));
+  const amigo = /Você tirou: \*(.+?)\*/.exec(antes.texto)[1];
+  const beto = servico.obterGrupo(g.id).participantes.find((p) => p.nome === 'Beto');
+
+  const r = await servico.corrigirTelefone(g.id, beto.id, { telefone: '11 98888-7777' });
+  assert.equal(r.apagada, true);
+  assert.deepEqual(wa.apagadas, [{ msgId: antes.msgId, telefone: '5511922222222' }]);
+  await servico.processarFila(g.id);
+
+  const depois = wa.enviadas.at(-1);
+  assert.equal(depois.telefone, '5511988887777');
+  assert.match(depois.texto, new RegExp(`Você tirou: \\*${amigo}\\*`), 'mesmo amigo de antes');
+  assert.equal(wa.enviadas.length, 4);
+  assert.equal(servico.obterGrupo(g.id).participantes.find((p) => p.nome === 'Beto').status, 'enviado');
+});
+
+test('corrigir número que falhou não tenta apagar nada', async () => {
+  const { servico, wa } = montar();
+  const g = servico.criarGrupo({ nome: 'X' });
+  for (const [n, t] of [['A', '11911111111'], ['B', '11900000000'], ['C', '11933333333']]) {
+    servico.adicionarParticipante(g.id, { nome: n, telefone: t });
+  }
+  servico.sortear(g.id);
+  await servico.processarFila(g.id);
+  const b = servico.obterGrupo(g.id).participantes.find((p) => p.nome === 'B');
+  assert.equal(b.status, 'falhou');
+  const r = await servico.corrigirTelefone(g.id, b.id, { telefone: '11922222222' });
+  assert.equal(r.apagada, null);
+  assert.equal(wa.apagadas, undefined);
+  await servico.processarFila(g.id);
+  assert.equal(servico.obterGrupo(g.id).participantes.find((p) => p.nome === 'B').status, 'enviado');
+});

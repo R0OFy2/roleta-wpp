@@ -64,6 +64,8 @@ export function abrirBanco(caminho) {
     if (!colunas.has(nome)) db.exec(`ALTER TABLE grupos ADD COLUMN ${nome} ${tipo}`);
   }
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_grupo_convite ON grupos(convite_token)');
+  const colsPart = new Set(db.prepare('PRAGMA table_info(participantes)').all().map((c) => c.name));
+  if (!colsPart.has('msg_jid')) db.exec('ALTER TABLE participantes ADD COLUMN msg_jid TEXT');
 
   // Se o servidor caiu no meio do envio, volta para a fila.
   db.exec(`UPDATE participantes SET status = 'pendente' WHERE status = 'enviando'`);

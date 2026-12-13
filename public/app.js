@@ -664,13 +664,27 @@ async function telaGrupo(id) {
     app.querySelectorAll('[data-tel]').forEach((b) => {
       b.onclick = async () => {
         const p = g.participantes.find((x) => x.id === b.dataset.tel);
+        const jaFoi = ['enviado', 'entregue', 'lido'].includes(p.status);
         const r = await perguntar(`WhatsApp de ${p.nome}`, [
           { nome: 'telefone', rotulo: 'Número correto (DDD + número)', valor: formatarTelefone(p.telefone), tel: true },
         ]);
         if (!r) return;
-        const telefone = r.telefone;
-        const salvo = await acao(() => api(`/grupos/${id}/participantes/${p.id}`, { metodo: 'PUT', dados: { telefone } }));
-        if (salvo) executar(() => api(`/grupos/${id}/reenviar`, { metodo: 'POST', dados: { participanteId: p.id } }), 'Número corrigido. Reenviando…');
+        if (
+          jaFoi &&
+          !confirm(
+            `A mensagem que foi para ${formatarTelefone(p.telefone)} será APAGADA PARA TODOS e ${p.nome} recebe de novo no número novo, com o mesmo amigo. Continuar?`
+          )
+        )
+          return;
+        avisar(jaFoi ? 'Apagando a mensagem errada…' : 'Corrigindo…');
+        const novo = await acao(() => api(`/grupos/${id}/participantes/${p.id}/corrigir`, { metodo: 'POST', dados: r }));
+        if (!novo) return;
+        g = novo;
+        desenhar();
+        if (novo.apagada === true) avisar('🗑️ Mensagem errada apagada para todos. Reenviando para o número certo…');
+        else if (novo.apagada === false)
+          avisar(`Não consegui apagar a mensagem antiga (${novo.erroApagar}). Reenviando para o número certo mesmo assim.`, true);
+        else avisar('Número corrigido. Enviando…');
       };
     });
   }

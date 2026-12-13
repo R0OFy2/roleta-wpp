@@ -422,6 +422,40 @@ export class Servico {
     return this.obterGrupo(grupoId);
   }
 
+  /**
+   * Número errado depois do sorteio: apaga para todos a mensagem que foi para o número
+   * errado (se tiver saído) e manda de novo, com o MESMO amigo, para o número certo.
+   * Retorna o grupo e `apagada`: true (apagou), false (não conseguiu) ou null (não havia o que apagar).
+   */
+  async corrigirTelefone(grupoId, pid, { telefone }) {
+    const g = this.#grupo(grupoId);
+    if (!g.sorteado_em) throw new ErroUsuario('O sorteio ainda não foi feito: use "Editar".');
+    if (this.wa.estado !== 'conectado') throw new ErroUsuario('Conecte o WhatsApp antes de corrigir.');
+    if (this.enviando.has(grupoId)) throw new ErroUsuario('Aguarde o envio terminar.');
+    const p = this.#participante(grupoId, pid);
+    const tel = this.#validarTelefone(telefone);
+
+    let apagada = null;
+    let erroApagar = null;
+    if (p.msg_id && ['enviado', 'entregue', 'lido'].includes(p.status)) {
+      try {
+        await this.wa.apagar({ msgId: p.msg_id, jid: p.msg_jid, telefone: p.telefone });
+        apagada = true;
+      } catch (e) {
+        apagada = false;
+        erroApagar = e.message;
+      }
+    }
+    this.db
+      .prepare(
+        `UPDATE participantes SET telefone = ?, status = 'pendente', erro = NULL, msg_id = NULL, msg_jid = NULL, enviado_em = NULL
+          WHERE id = ?`
+      )
+      .run(tel, pid);
+    this.processarFila(grupoId);
+    return { ...this.obterGrupo(grupoId), apagada, erroApagar };
+  }
+
   /** Reenvia para um participante (pid) ou para todos que falharam. */
   reenviar(grupoId, pid = null) {
     const g = this.#grupo(grupoId);
@@ -479,8 +513,10 @@ export class Servico {
       try {
         const msgId = await this.wa.enviar(p.telefone, texto);
         this.db
-          .prepare(`UPDATE participantes SET status = 'enviado', msg_id = ?, erro = NULL, enviado_em = datetime('now') WHERE id = ?`)
-          .run(msgId, p.id);
+          .prepare(
+            `UPDATE participantes SET status = 'enviado', msg_id = ?, msg_jid = ?, erro = NULL, enviado_em = datetime('now') WHERE id = ?`
+          )
+          .run(msgId, this.wa.jidPorMsg?.get(msgId) ?? null, p.id);
       } catch (e) {
         if (this.wa.estado !== 'conectado') {
           // Caiu a conexão: para a fila. Os demais continuam "pendente" e o organizador

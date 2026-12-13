@@ -23,6 +23,7 @@ export class WhatsApp extends EventEmitter {
     this.numero = null;
     this.cacheJid = new Map();
     this.mensagens = new Map(); // id -> conteúdo das mensagens enviadas
+    this.jidPorMsg = new Map(); // id -> conversa para onde a mensagem foi
   }
 
   info() {
@@ -145,6 +146,23 @@ export class WhatsApp extends EventEmitter {
     }
   }
 
+  /**
+   * Apaga para todos uma mensagem enviada (ex.: foi para o número errado).
+   * O WhatsApp só permite isso por cerca de 2 dias depois do envio.
+   */
+  async apagar({ msgId, jid, telefone }) {
+    if (this.estado !== 'conectado') throw new Error('WhatsApp não está conectado');
+    // Mensagens antigas não guardaram a conversa: descobre pelo número (trata o 9º dígito).
+    const destino = jid || (await this.#resolverJid(telefone)) || `${telefone}@s.whatsapp.net`;
+    registrar(`🗑️  apagando mensagem enviada para +${telefone}...`);
+    await comLimite(
+      this.sock.sendMessage(destino, { delete: { remoteJid: destino, fromMe: true, id: msgId } }),
+      30_000,
+      'apagar a mensagem'
+    );
+    registrar('  ✅ apagada para todos');
+  }
+
   /** Envia texto. Retorna o ID da mensagem. */
   async enviar(telefone, texto) {
     if (this.estado !== 'conectado') throw new Error('WhatsApp não está conectado');
@@ -153,6 +171,7 @@ export class WhatsApp extends EventEmitter {
     if (!jid) throw new Error('Este número não tem WhatsApp');
     const msg = await comLimite(this.sock.sendMessage(jid, { text: texto }), 45_000, 'enviar a mensagem');
     if (msg?.key?.id) this.mensagens.set(msg.key.id, msg.message);
+    if (msg?.key?.id) this.jidPorMsg.set(msg.key.id, jid);
     registrar(`  ✅ enviada para +${telefone}`);
     return msg?.key?.id ?? null;
   }
@@ -192,6 +211,10 @@ export class WhatsAppFake extends EventEmitter {
   async sair() {}
   async temWhatsApp(telefone) {
     return !telefone.endsWith('0000');
+  }
+  async apagar({ msgId, telefone }) {
+    this.apagadas = [...(this.apagadas || []), { msgId, telefone }];
+    console.log(`[WhatsApp FAKE] apagada para todos a mensagem ${msgId} (+${telefone})`);
   }
   async enviar(telefone, texto) {
     if (telefone.endsWith('0000')) throw new Error('Este número não tem WhatsApp');

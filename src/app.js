@@ -125,6 +125,9 @@ export function criarApp({ servico, whatsapp, senha, segredo, urlPublica = null 
   app.delete('/api/grupos/:id/pares', async (c) => c.json(servico.removerPar(c.req.param('id'), await corpo(c))));
   app.post('/api/grupos/:id/sortear', (c) => c.json(servico.sortear(c.req.param('id'))));
   app.post('/api/grupos/:id/desfazer', (c) => c.json(servico.desfazerSorteio(c.req.param('id'))));
+  app.post('/api/grupos/:id/participantes/:pid/corrigir', async (c) =>
+    c.json(await servico.corrigirTelefone(c.req.param('id'), c.req.param('pid'), await corpo(c)))
+  );
   app.post('/api/grupos/:id/reenviar', async (c) => {
     const { participanteId } = await corpo(c);
     return c.json(servico.reenviar(c.req.param('id'), participanteId || null));
