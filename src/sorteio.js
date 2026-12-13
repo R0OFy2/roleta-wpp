@@ -16,12 +16,14 @@ function embaralhar(lista) {
  *
  * @param {{id: string, telefone: string}[]} participantes
  * @param {{deId: string, paraId: string}[]} restricoes  "deId não pode tirar paraId"
- * @param {{evitarMesmoNumero?: boolean}} opcoes
+ * @param {{evitarMesmoNumero?: boolean, fixos?: {deId: string, paraId: string}[]}} opcoes
  *   evitarMesmoNumero: quem divide o mesmo WhatsApp (ex.: mãe e filho) não se tira,
  *   porque o dono do celular veria a mensagem do outro e a surpresa acabaria.
+ *   fixos: pares escolhidos pelo organizador ("deId tira paraId"). Valem mais que as
+ *   restrições; o resto continua aleatório.
  * @returns {Map<string, string>} id de quem dá -> id de quem recebe
  */
-export function sortear(participantes, restricoes = [], { evitarMesmoNumero = false } = {}) {
+export function sortear(participantes, restricoes = [], { evitarMesmoNumero = false, fixos = [] } = {}) {
   const n = participantes.length;
   if (n < 3) throw new ErroSorteio('São necessários pelo menos 3 participantes.');
 
@@ -34,7 +36,14 @@ export function sortear(participantes, restricoes = [], { evitarMesmoNumero = fa
       }
     }
   }
-  const pode = (de, para) => de !== para && !proibido.has(`${de}>${para}`);
+  const fixoDe = new Map(fixos.map((f) => [f.deId, f.paraId]));
+  const recebeFixo = new Set(fixos.map((f) => f.paraId));
+  const pode = (de, para) => {
+    if (de === para) return false;
+    if (fixoDe.has(de)) return fixoDe.get(de) === para; // par escolhido pelo organizador
+    if (recebeFixo.has(para)) return false; // já tem quem tire essa pessoa
+    return !proibido.has(`${de}>${para}`);
+  };
 
   // 1ª tentativa: um ciclo único (A→B→C→…→A). Evita duplas que se tiram entre si.
   for (let t = 0; t < 5000; t++) {
@@ -67,6 +76,6 @@ export function sortear(participantes, restricoes = [], { evitarMesmoNumero = fa
 
   if (buscar(0)) return resultado;
   throw new ErroSorteio(
-    'Não é possível sortear com essas restrições. Remova algumas restrições ou adicione participantes.'
+    'Não é possível sortear com essas restrições e pares definidos. Remova alguns ou adicione participantes.'
   );
 }

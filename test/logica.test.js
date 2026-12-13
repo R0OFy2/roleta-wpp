@@ -96,3 +96,47 @@ test('mensagem troca os campos e remove linhas vazias', () => {
   assert.match(txt, /24\/12\/2026/);
   assert.doesNotMatch(txt, /Valor sugerido/);
 });
+
+test('pares definidos pelo organizador sempre saem, o resto é aleatório', () => {
+  const lista = pessoas(8);
+  const fixos = [
+    { deId: 'p0', paraId: 'p5' },
+    { deId: 'p3', paraId: 'p1' },
+  ];
+  const vistos = new Set();
+  for (let k = 0; k < 300; k++) {
+    const pares = sortear(lista, [{ deId: 'p0', paraId: 'p5' }], { fixos });
+    validar(pares, lista);
+    assert.equal(pares.get('p0'), 'p5', 'par fixo vale mais que a restrição');
+    assert.equal(pares.get('p3'), 'p1');
+    vistos.add(pares.get('p2'));
+  }
+  assert.ok(vistos.size > 2, 'quem não tem par fixo continua aleatório');
+});
+
+test('muitos pares definidos (quase tudo escolhido)', () => {
+  const lista = pessoas(6);
+  const fixos = [
+    { deId: 'p0', paraId: 'p1' },
+    { deId: 'p1', paraId: 'p0' },
+    { deId: 'p2', paraId: 'p3' },
+    { deId: 'p3', paraId: 'p4' },
+  ];
+  for (let k = 0; k < 50; k++) {
+    const pares = sortear(lista, [], { fixos });
+    validar(pares, lista);
+    assert.equal(pares.get('p1'), 'p0');
+    assert.equal(pares.get('p3'), 'p4');
+    assert.equal(pares.get('p4'), 'p5');
+    assert.equal(pares.get('p5'), 'p2');
+  }
+});
+
+test('pares definidos impossíveis dão erro claro', () => {
+  const lista = pessoas(3);
+  const fixos = [
+    { deId: 'p0', paraId: 'p1' },
+    { deId: 'p1', paraId: 'p0' },
+  ];
+  assert.throws(() => sortear(lista, [], { fixos }), /pares definidos/);
+});

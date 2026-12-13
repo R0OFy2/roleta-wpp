@@ -36,6 +36,15 @@ export function abrirBanco(caminho) {
     );
     CREATE INDEX IF NOT EXISTS idx_part_msg ON participantes(msg_id);
 
+    -- Pares escolhidos pelo organizador: cada pessoa tem no máximo um par fixo dando e um recebendo.
+    CREATE TABLE IF NOT EXISTS pares_fixos (
+      grupo_id TEXT NOT NULL REFERENCES grupos(id) ON DELETE CASCADE,
+      de_id    TEXT NOT NULL REFERENCES participantes(id) ON DELETE CASCADE,
+      para_id  TEXT NOT NULL REFERENCES participantes(id) ON DELETE CASCADE,
+      PRIMARY KEY (grupo_id, de_id),
+      UNIQUE (grupo_id, para_id)
+    );
+
     CREATE TABLE IF NOT EXISTS restricoes (
       grupo_id TEXT NOT NULL REFERENCES grupos(id) ON DELETE CASCADE,
       de_id    TEXT NOT NULL REFERENCES participantes(id) ON DELETE CASCADE,

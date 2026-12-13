@@ -121,6 +121,8 @@ export function criarApp({ servico, whatsapp, senha, segredo, urlPublica = null 
 
   app.put('/api/grupos/:id/convite', async (c) => c.json(servico.configurarConvite(c.req.param('id'), await corpo(c))));
   app.put('/api/grupos/:id/agendamento', async (c) => c.json(servico.agendar(c.req.param('id'), await corpo(c))));
+  app.post('/api/grupos/:id/pares', async (c) => c.json(servico.definirPar(c.req.param('id'), await corpo(c))));
+  app.delete('/api/grupos/:id/pares', async (c) => c.json(servico.removerPar(c.req.param('id'), await corpo(c))));
   app.post('/api/grupos/:id/sortear', (c) => c.json(servico.sortear(c.req.param('id'))));
   app.post('/api/grupos/:id/desfazer', (c) => c.json(servico.desfazerSorteio(c.req.param('id'))));
   app.post('/api/grupos/:id/reenviar', async (c) => {

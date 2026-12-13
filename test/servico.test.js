@@ -173,3 +173,25 @@ test('página pública não exige login e limita abusos', async () => {
   }
   assert.equal(ultimo.status, 429);
 });
+
+test('organizador define pares: valida conflitos e o resultado respeita', async () => {
+  const { servico, wa } = montar();
+  const g = servico.criarGrupo({ nome: 'Natal' });
+  const nomes = ['Ana', 'Beto', 'Carla', 'Duda', 'Edu'];
+  nomes.forEach((n, i) => servico.adicionarParticipante(g.id, { nome: n, telefone: `1191111111${i}` }));
+  const id = (n) => servico.obterGrupo(g.id).participantes.find((p) => p.nome === n).id;
+
+  servico.definirPar(g.id, { deId: id('Ana'), paraId: id('Beto') });
+  assert.throws(() => servico.definirPar(g.id, { deId: id('Carla'), paraId: id('Beto') }), /já está definido para Ana/);
+  assert.throws(() => servico.definirPar(g.id, { deId: id('Carla'), paraId: id('Carla') }), /ela mesma/);
+  servico.definirPar(g.id, { deId: id('Ana'), paraId: id('Duda') }); // troca o par da Ana
+  servico.definirPar(g.id, { deId: id('Carla'), paraId: id('Beto') });
+  assert.equal(servico.obterGrupo(g.id).paresFixos.length, 2);
+
+  servico.sortear(g.id);
+  await servico.processarFila(g.id);
+  const msg = (n) => wa.enviadas.find((m) => m.texto.includes(`Olá, *${n}*`)).texto;
+  assert.match(msg('Ana'), /Você tirou: \*Duda\*/);
+  assert.match(msg('Carla'), /Você tirou: \*Beto\*/);
+  assert.throws(() => servico.removerPar(g.id, { deId: id('Ana') }), /já foi feito/);
+});

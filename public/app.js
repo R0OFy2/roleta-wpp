@@ -521,6 +521,30 @@ async function telaGrupo(id) {
         </ul>
       </section>
 
+      <details class="cartao" id="pares" ${paresAberto ? 'open' : ''}>
+        <summary style="cursor:pointer;font-weight:800">🎯 Escolher quem tira quem <span class="dica">(${g.paresFixos.length ? `${g.paresFixos.length} definido${g.paresFixos.length > 1 ? 's' : ''}` : 'opcional'})</span></summary>
+        <div class="dica" style="margin-top:10px">Esses pares saem com certeza; o resto continua sorteado. Ninguém fica sabendo: a mensagem é igual à das outras pessoas. Um par escolhido vale mais que as restrições.</div>
+        ${
+          n >= 2
+            ? `<form id="form-par" class="linha">
+                <select name="deId">${g.participantes.map((p) => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</select>
+                <span class="fixo" style="align-self:center">tira</span>
+                <select name="paraId">${g.participantes.map((p, i) => `<option value="${p.id}" ${i === 1 ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>
+                <button class="fixo secundario" type="submit">Definir</button>
+              </form>`
+            : '<div class="dica">Adicione participantes primeiro.</div>'
+        }
+        <ul class="lista">
+          ${g.paresFixos
+            .map(
+              (r) => `
+            <li><span class="nome">🎯 ${esc(nomePorId(r.deId))} <span style="font-weight:400">tira</span> ${esc(nomePorId(r.paraId))}</span>
+            <button class="link" data-par="${r.deId}">Remover</button></li>`
+            )
+            .join('')}
+        </ul>
+      </details>
+
       <section class="cartao">
         <button class="grande" id="sortear" ${n < 3 || wa.estado !== 'conectado' ? 'disabled' : ''}>${g.sortearEm ? '🎲 Sortear agora (sem esperar)' : '🎲 Sortear e enviar no WhatsApp'}</button>
         <div class="dica" style="text-align:center">
@@ -563,6 +587,17 @@ async function telaGrupo(id) {
       const [deId, paraId] = b.dataset.rest.split('|');
       b.onclick = () => executar(() => api(`/grupos/${id}/restricoes`, { metodo: 'DELETE', dados: { deId, paraId } }));
     });
+    const fp = $('#form-par');
+    if (fp) {
+      fp.onsubmit = (e) => {
+        e.preventDefault();
+        executar(() => api(`/grupos/${id}/pares`, { metodo: 'POST', dados: { deId: fp.deId.value, paraId: fp.paraId.value } }), '🎯 Par definido.');
+      };
+    }
+    app.querySelectorAll('[data-par]').forEach((b) => {
+      b.onclick = () => executar(() => api(`/grupos/${id}/pares`, { metodo: 'DELETE', dados: { deId: b.dataset.par } }));
+    });
+    $('#pares').ontoggle = () => (paresAberto = $('#pares').open);
     $('#sortear').onclick = async () => {
       if (!confirm(`Sortear agora e enviar ${g.participantes.length} mensagens no WhatsApp?`)) return;
       app.querySelector('#sortear').disabled = true;
@@ -708,6 +743,7 @@ async function telaGrupo(id) {
   }
 
   let configAberta = false;
+  let paresAberto = false;
   desenhar();
 
   // Atualiza o status do WhatsApp e do envio sem apagar o que está sendo digitado.

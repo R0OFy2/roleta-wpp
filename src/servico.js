@@ -90,6 +90,9 @@ export class Servico {
            FROM restricoes r WHERE r.grupo_id = ?`
       )
       .all(id);
+    const paresFixos = this.db
+      .prepare('SELECT de_id AS deId, para_id AS paraId FROM pares_fixos WHERE grupo_id = ?')
+      .all(id);
     return {
       id: g.id,
       nome: g.nome,
@@ -105,6 +108,7 @@ export class Servico {
       enviando: this.enviando.has(id),
       participantes,
       restricoes,
+      paresFixos,
     };
   }
 
@@ -233,6 +237,36 @@ export class Servico {
     return this.obterGrupo(grupoId);
   }
 
+  // ---------- Pares definidos pelo organizador ----------
+
+  /** "deId tira paraId" com certeza. Substitui o par que deId já tivesse. */
+  definirPar(grupoId, { deId, paraId }) {
+    this.#exigirNaoSorteado(this.#grupo(grupoId));
+    const de = this.#participante(grupoId, deId);
+    const para = this.#participante(grupoId, paraId);
+    if (deId === paraId) throw new ErroUsuario('A pessoa não pode tirar ela mesma.');
+    const outro = this.db
+      .prepare('SELECT de_id FROM pares_fixos WHERE grupo_id = ? AND para_id = ? AND de_id <> ?')
+      .get(grupoId, paraId, deId);
+    if (outro) {
+      const nome = this.db.prepare('SELECT nome FROM participantes WHERE id = ?').get(outro.de_id).nome;
+      throw new ErroUsuario(`${para.nome} já está definido para ${nome}. Remova esse par antes.`);
+    }
+    this.db
+      .prepare(
+        `INSERT INTO pares_fixos (grupo_id, de_id, para_id) VALUES (?, ?, ?)
+         ON CONFLICT (grupo_id, de_id) DO UPDATE SET para_id = excluded.para_id`
+      )
+      .run(grupoId, de.id, para.id);
+    return this.obterGrupo(grupoId);
+  }
+
+  removerPar(grupoId, { deId }) {
+    this.#exigirNaoSorteado(this.#grupo(grupoId));
+    this.db.prepare('DELETE FROM pares_fixos WHERE grupo_id = ? AND de_id = ?').run(grupoId, deId);
+    return this.obterGrupo(grupoId);
+  }
+
   // ---------- Link de inscrição ----------
 
   /** Abre/fecha as inscrições pelo link. novoLink=true troca o endereço (o antigo para de funcionar). */
@@ -344,7 +378,10 @@ export class Servico {
 
     let pares;
     try {
-      pares = sortear(participantes, restricoes, { evitarMesmoNumero: !!g.evitar_mesmo_numero });
+      const fixos = this.db
+        .prepare('SELECT de_id AS deId, para_id AS paraId FROM pares_fixos WHERE grupo_id = ?')
+        .all(grupoId);
+      pares = sortear(participantes, restricoes, { evitarMesmoNumero: !!g.evitar_mesmo_numero, fixos });
     } catch (e) {
       if (e instanceof ErroSorteio) {
         const dica = g.evitar_mesmo_numero

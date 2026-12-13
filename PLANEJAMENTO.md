@@ -52,7 +52,7 @@ Um único processo, sem banco externo e sem build de frontend.
 
 ## Privacidade
 
-- O painel **nunca recebe os pares**. A API não tem nenhum endpoint que os devolva; eles só são usados para montar a mensagem.
+- O painel **nunca recebe os pares sorteados**. A exceção são os pares que o próprio organizador escolhe em "🎯 Escolher quem tira quem": eles saem com certeza e o resto é sorteado. A API não tem nenhum endpoint que os devolva; eles só são usados para montar a mensagem.
 - Mesmo número: a opção "quem divide o mesmo número não se tira" vem ligada. Sem ela, o dono do celular veria o resultado do outro e saberia que foi tirado.
 - Excluir o grupo apaga nomes e telefones; o botão "Desconectar" apaga a sessão do WhatsApp.
 - Painel protegido por senha (cookie assinado, `HttpOnly`, `SameSite=Strict`).

@@ -7,6 +7,7 @@ O organizador **não vê o resultado** e pode participar do sorteio.
 - **Nomes não podem repetir. Telefones podem**: crianças podem usar o celular dos pais e cada uma recebe a própria mensagem, com o nome dela.
 - Opção "quem divide o mesmo número não se tira" (vem ligada), para a mãe não descobrir quem o filho tirou e vice-versa.
 - Restrições opcionais (ex.: casais não se tiram).
+- **Escolher quem tira quem** (opcional): os pares definidos saem com certeza, o resto é sorteado. A mensagem é igual à das outras pessoas.
 - Acompanha o status de cada mensagem: enviada ✓, entregue ✓✓, lida ou falhou. Dá para corrigir o número e reenviar.
 - Custo: **R$ 0**.
 
