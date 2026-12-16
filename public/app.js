@@ -120,7 +120,7 @@ function faltam(v) {
 async function copiar(texto) {
   try {
     await navigator.clipboard.writeText(texto);
-    avisar('Link copiado! 📋');
+    avisar('Copiado! 📋');
   } catch {
     prompt('Copie o link:', texto); // sem HTTPS o navegador bloqueia a cópia automática
   }
@@ -305,7 +305,7 @@ async function telaGrupo(id) {
       <a href="#/" class="voltar">← Voltar</a>
       <h1>${esc(g.nome)}</h1>
       ${wa.estado === 'conectado' ? '' : `<section class="cartao" id="wa"></section>`}
-      ${sorteado ? htmlEnvio() : htmlMontagem()}
+      ${sorteado ? htmlEnvio() + htmlResultado() : htmlMontagem()}
       ${htmlConfig()}
       <section class="cartao">
         <h2>Zona de perigo</h2>
@@ -319,7 +319,7 @@ async function telaGrupo(id) {
       $('#wa').innerHTML = htmlWhatsApp(wa);
       ligarWhatsApp($('#wa'));
     }
-    sorteado ? ligarEnvio() : ligarMontagem();
+    sorteado ? (ligarEnvio(), ligarResultado()) : ligarMontagem();
     ligarConfig();
 
     $('#excluir').onclick = async () => {
@@ -689,6 +689,62 @@ async function telaGrupo(id) {
     });
   }
 
+  // ----- Resultado (quem tirou quem) -----
+
+  function textoResultado() {
+    return [`🎁 Amigo Oculto ${g.nome}`, '', ...resultado.map((r) => `${r.nome} → ${r.amigo ?? '?'}`)].join('\n');
+  }
+
+  function htmlResultado() {
+    if (!resultado) {
+      return `
+      <section class="cartao" id="resultado">
+        <h2>👀 Quem tirou quem</h2>
+        <div class="dica">A lista fica escondida para ninguém ver por cima do seu ombro.</div>
+        <button id="ver-resultado" class="secundario" style="width:100%">Mostrar a lista</button>
+      </section>`;
+    }
+    return `
+      <section class="cartao" id="resultado">
+        <h2>👀 Quem tirou quem</h2>
+        <ul class="lista">
+          ${resultado
+            .map(
+              (r) => `<li><span class="avatar">${avatar(r.nome)}</span>
+                <span class="nome">${esc(r.nome)} <span style="font-weight:400">tirou</span> ${esc(r.amigo ?? '?')}</span></li>`
+            )
+            .join('')}
+        </ul>
+        <div class="linha" style="margin-top:10px">
+          <button id="copiar-resultado" class="secundario">Copiar lista</button>
+          <button id="esconder-resultado" class="secundario">Esconder</button>
+        </div>
+      </section>`;
+  }
+
+  function ligarResultado() {
+    const ver = $('#ver-resultado');
+    if (ver) {
+      ver.onclick = async () => {
+        if (!confirm('Mostrar a lista de quem tirou quem nesta tela?')) return;
+        const r = await acao(() => api(`/grupos/${id}/resultado`));
+        if (!r) return;
+        resultado = r;
+        desenhar();
+        $('#resultado').scrollIntoView({ behavior: 'smooth' });
+      };
+    }
+    const copiarBtn = $('#copiar-resultado');
+    if (copiarBtn) copiarBtn.onclick = () => copiar(textoResultado());
+    const esconder = $('#esconder-resultado');
+    if (esconder) {
+      esconder.onclick = () => {
+        resultado = null;
+        desenhar();
+      };
+    }
+  }
+
   // ----- Configurações -----
 
   function htmlConfig() {
@@ -758,6 +814,7 @@ async function telaGrupo(id) {
 
   let configAberta = false;
   let paresAberto = false;
+  let resultado = null; // lista revelada (só fica na tela enquanto você estiver nesta página)
   desenhar();
 
   // Atualiza o status do WhatsApp e do envio sem apagar o que está sendo digitado.

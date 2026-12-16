@@ -1,13 +1,14 @@
 # 🎁 Roleta do Amigo Oculto (com WhatsApp)
 
 Sorteador de amigo oculto que **envia automaticamente** no WhatsApp de cada pessoa quem ela tirou.
-O organizador **não vê o resultado** e pode participar do sorteio.
+O resultado fica escondido do organizador, que pode participar do sorteio, até ele clicar em "Mostrar a lista".
 
 - Conecta no seu WhatsApp por **QR Code**, igual ao WhatsApp Web (biblioteca open source [Baileys](https://github.com/WhiskeySockets/Baileys), não é a API oficial).
 - **Nomes não podem repetir. Telefones podem**: crianças podem usar o celular dos pais e cada uma recebe a própria mensagem, com o nome dela.
 - Opção "quem divide o mesmo número não se tira" (vem ligada), para a mãe não descobrir quem o filho tirou e vice-versa.
 - Restrições opcionais (ex.: casais não se tiram).
 - **Escolher quem tira quem** (opcional): os pares definidos saem com certeza, o resto é sorteado. A mensagem é igual à das outras pessoas.
+- **Ver quem tirou quem** depois do sorteio, no botão "👀 Quem tirou quem" (fica escondido até você pedir), com opção de copiar a lista.
 - Acompanha o status de cada mensagem: enviada ✓, entregue ✓✓, lida ou falhou. Dá para corrigir o número e reenviar.
 - Custo: **R$ 0**.
 

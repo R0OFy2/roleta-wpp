@@ -456,6 +456,19 @@ export class Servico {
     return { ...this.obterGrupo(grupoId), apagada, erroApagar };
   }
 
+  /** Lista de quem tirou quem. Só aparece quando o organizador pede, depois do sorteio. */
+  resultado(grupoId) {
+    const g = this.#grupo(grupoId);
+    if (!g.sorteado_em) throw new ErroUsuario('O sorteio ainda não foi feito.');
+    return this.db
+      .prepare(
+        `SELECT p.nome, s.nome AS amigo, p.status
+           FROM participantes p LEFT JOIN participantes s ON s.id = p.sorteado_id
+          WHERE p.grupo_id = ? ORDER BY p.nome COLLATE NOCASE`
+      )
+      .all(grupoId);
+  }
+
   /** Reenvia para um participante (pid) ou para todos que falharam. */
   reenviar(grupoId, pid = null) {
     const g = this.#grupo(grupoId);

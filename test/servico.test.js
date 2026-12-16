@@ -236,3 +236,20 @@ test('corrigir número que falhou não tenta apagar nada', async () => {
   await servico.processarFila(g.id);
   assert.equal(servico.obterGrupo(g.id).participantes.find((p) => p.nome === 'B').status, 'enviado');
 });
+
+test('lista de quem tirou quem só existe depois do sorteio e bate com as mensagens', async () => {
+  const { servico, wa } = montar();
+  const g = servico.criarGrupo({ nome: 'Natal' });
+  for (const [n, t] of [['Ana', '11911111111'], ['Beto', '11922222222'], ['Carla', '11933333333']]) {
+    servico.adicionarParticipante(g.id, { nome: n, telefone: t });
+  }
+  assert.throws(() => servico.resultado(g.id), /ainda não foi feito/);
+  servico.sortear(g.id);
+  await servico.processarFila(g.id);
+  const lista = servico.resultado(g.id);
+  assert.deepEqual(lista.map((r) => r.nome), ['Ana', 'Beto', 'Carla']);
+  for (const r of lista) {
+    const msg = wa.enviadas.find((m) => m.texto.includes(`Olá, *${r.nome}*`)).texto;
+    assert.match(msg, new RegExp(`Você tirou: \\*${r.amigo}\\*`));
+  }
+});

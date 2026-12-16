@@ -128,6 +128,7 @@ export function criarApp({ servico, whatsapp, senha, segredo, urlPublica = null 
   app.post('/api/grupos/:id/participantes/:pid/corrigir', async (c) =>
     c.json(await servico.corrigirTelefone(c.req.param('id'), c.req.param('pid'), await corpo(c)))
   );
+  app.get('/api/grupos/:id/resultado', (c) => c.json(servico.resultado(c.req.param('id'))));
   app.post('/api/grupos/:id/reenviar', async (c) => {
     const { participanteId } = await corpo(c);
     return c.json(servico.reenviar(c.req.param('id'), participanteId || null));
